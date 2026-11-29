@@ -8,9 +8,9 @@ This repository is the Clavia SDK for Next.js App Router applications: the npm p
 [Effect](https://github.com/clavia-auth/clavia-js-effect)) for applications that sign people in with
 [Clavia](https://github.com/clavia-auth/clavia), an OAuth 2.1 / OpenID Connect authorization server.
 
-**Status: planned.** The SDKs are designed in clavia#224 (`docs/design/sdks.md` in clavia). Until that design
-is agreed, this repository holds its setup only; the toolchain (package, TypeScript, tests, CI) arrives with the
-first slice.
+**Status: first slice.** The SDKs are designed in clavia#224 (`docs/design/sdks.md` in clavia). Sign-in is here
+(slice 3): `createClavia`, `routes()`, `session()`, `requireSession()`, `accessToken()` and `proxy()`, on
+`@clavia-auth/core` 0.2.1. Back-channel logout, step-up, `fetch()` and DPoP follow in their own slices.
 
 ## Working agreements
 
@@ -29,6 +29,19 @@ first slice.
 - **Refresh serialised across processes**, because server components render in parallel and Clavia's refresh tokens rotate with no grace period.
 - **Back-channel logout** ends the application's sessions when Clavia ends the person's.
 - **Step-up** (RFC 9470) when an API asks for a stronger sign-in.
+
+## Layout
+
+- `src/index.ts` is `@clavia-auth/next`; `src/clavia.ts` holds `createClavia` and what it returns, `src/options.ts`
+  the options and the `CLAVIA_*` environment defaults (the core reads no environment; this package does).
+- `examples/app/` is a Next.js 16 application on the package as built (`npm run build`, then
+  `npx next build examples/app`); `test/e2e/` drives it with Chromium against Clavia's stack (`test/e2e/README.md`),
+  run by `npm run e2e`, not by `npm run check`.
+- The package runs inside Next.js's bundler: it imports `next/headers`, `next/navigation` and `next/server` by
+  their bare names (`moduleResolution: Bundler`). With `.js`, Next.js cannot rewrite `next/navigation` for a route
+  handler, and its build fails.
+- `server-only` guards every module: in the unit tests it is aliased to an empty module (`vitest.config.ts`).
+- Releasing is `docs/RELEASING.md`: a tag publishes on npm with provenance.
 
 ## Rules
 

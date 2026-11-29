@@ -2,17 +2,57 @@
 
 `@clavia-auth/next` · not published yet
 
-**Status: planned.** This repository will hold the Clavia SDK for Next.js App Router applications. Nothing is published yet: the SDKs are being designed in [clavia#224](https://github.com/clavia-auth/clavia/issues/224), and the design will live in clavia's `docs/design/sdks.md`.
+Sign people in with [Clavia](https://github.com/clavia-auth/clavia) from a Next.js App Router application, as a backend for frontend on [`@clavia-auth/core`](https://github.com/clavia-auth/clavia-js-core): the session lives on the server, the browser holds an opaque handle in an `HttpOnly` cookie, and no token ever reaches it. Next.js 16 and later, on Node.js.
 
-## What it will do
+```bash
+npm install @clavia-auth/next @clavia-auth/core ioredis
+```
 
-- **A backend for frontend**: sign-in, the callback and sign-out as route handlers; tokens never reach the browser, only an opaque session handle in an `HttpOnly` cookie.
-- **Server components and route handlers** read the session and call APIs with a fresh access token.
-- **Refresh serialised across processes**, because server components render in parallel and Clavia's refresh tokens rotate with no grace period.
-- **Back-channel logout** ends the application's sessions when Clavia ends the person's.
-- **Step-up** (RFC 9470) when an API asks for a stronger sign-in.
+## Sign-in in four files
 
-Every SDK follows the standards only, configures itself from the issuer, and depends on nothing specific to Clavia, so it can be certified with the OpenID Foundation's relying-party tests.
+```ts
+// lib/clavia.ts
+import { createClavia } from "@clavia-auth/next";
+import { redisAttemptStore, redisSessionStore } from "@clavia-auth/core/redis";
+import { Redis } from "ioredis";
+
+const redis = new Redis(process.env.REDIS_URL!);
+export const clavia = createClavia({
+  sessions: redisSessionStore(redis),
+  attempts: redisAttemptStore(redis),
+  audience: "https://reports.example.com", // the one API the access token is for, if any
+});
+```
+
+```ts
+// app/auth/[action]/route.ts: sign-in, callback, sign-out
+import { clavia } from "@/lib/clavia";
+
+export const { GET, POST } = clavia.routes();
+```
+
+```ts
+// proxy.ts (optional): a browser without a session cookie is sent to sign in; a shortcut only
+import { clavia } from "@/lib/clavia";
+
+export const proxy = clavia.proxy({ public: [/^\/$/, /^\/pricing/] });
+export const config = { matcher: ["/((?!_next/|favicon.ico).*)"] };
+```
+
+```tsx
+// a server component, a route handler, a server action
+const session = await clavia.session(); // { person, scopes, data } | null, never a token
+const { person } = await clavia.requireSession(); // or a redirect to sign in, and back
+const token = await clavia.accessToken(); // string | null: call your API from the server
+```
+
+- **Configuration** comes from the environment unless given: `CLAVIA_ISSUER`, `CLAVIA_CLIENT_ID`, `CLAVIA_CLIENT_SECRET`, `CLAVIA_APP_URL` (the application's origin) and `CLAVIA_SESSION_KEY` (32 random bytes, base64url; several, comma-separated, to rotate). Everything is read and checked at the first use, so `next build` needs none of it.
+- **Register the client at Clavia** with `{CLAVIA_APP_URL}/auth/callback` as its redirect URI, and `{CLAVIA_APP_URL}/` as a post-logout redirect URI (`signedOutPath`).
+- **Sessions** are kept in Redis in production (`@clavia-auth/core/redis`, shared by every process). Without stores, `createClavia` keeps them in memory, for development only: that is refused when `NODE_ENV` is `production`.
+- **Refresh** happens on the server, under the session's lock, across processes: twenty server components rendering at once make one refresh. No cookie changes, so a server component, which cannot set one, can refresh.
+- **Sign-out** is a `POST` from a form of your own pages: `<form method="post" action="/auth/sign-out"><button>Sign out</button></form>`. It ends the session at Clavia too.
+
+`examples/app` is a complete application, tested against Clavia with a real browser.
 
 ## The Clavia SDKs
 
