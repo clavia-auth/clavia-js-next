@@ -9,3 +9,6 @@
 
 # Claude Code: personal settings, never shared.
 .claude/settings.local.json
+
+/examples/app/.next/
+/examples/app/next-env.d.ts
