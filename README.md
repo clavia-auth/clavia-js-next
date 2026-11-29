@@ -2,7 +2,7 @@
 
 `@clavia-auth/next` · not published yet
 
-Sign people in with [Clavia](https://github.com/clavia-auth/clavia) from a Next.js App Router application, as a backend for frontend on [`@clavia-auth/core`](https://github.com/clavia-auth/clavia-js-core): the session lives on the server, the browser holds an opaque handle in an `HttpOnly` cookie, and no token ever reaches it. Next.js 16 and later, on Node.js.
+Sign people in, with [Clavia](https://github.com/clavia-auth/clavia) from a Next.js App Router application, as a backend for frontend on [`@clavia-auth/core`](https://github.com/clavia-auth/clavia-js-core): the session lives on the server, the browser holds an opaque handle in an `HttpOnly` cookie, and no token ever reaches it. Next.js 16 and later, on Node.js.
 
 ```bash
 npm install @clavia-auth/next @clavia-auth/core ioredis
