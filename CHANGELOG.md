@@ -7,6 +7,13 @@ All notable changes to `@clavia-auth/next` are written here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-11-29
+
+The first release: sign-in for a Next.js App Router application, with the session on the server and tokens that
+never reach the browser. For `@clavia-auth/core` `^0.2.1` and Next.js 16 and later, on Node.js 22.12 or later.
+Tested against Clavia 0.6.1 and `edge`, with a real browser, by an example application running as three
+processes on one Redis.
+
 ### Added
 
 - `createClavia`: sign-in for a Next.js App Router application, as a backend for frontend on `@clavia-auth/core`
@@ -18,3 +25,6 @@ All notable changes to `@clavia-auth/next` are written here. The format follows
   rendering at once make one refresh.
 - `proxy()`, for `proxy.ts`: a browser without a session cookie is sent to sign in, and back to the page it asked
   for.
+
+[Unreleased]: https://github.com/clavia-auth/clavia-js-next/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/clavia-auth/clavia-js-next/releases/tag/v0.1.0
