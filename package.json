@@ -1,6 +1,6 @@
 {
   "name": "@clavia-auth/next",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Sign people in with Clavia from a Next.js App Router application: a backend for frontend on @clavia-auth/core.",
   "license": "BSD-3-Clause",
   "author": "Phayne Limited (https://phayne.io)",

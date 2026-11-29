@@ -7,6 +7,13 @@ All notable changes to `@clavia-auth/next` are written here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-29
+
+Sessions ended at Clavia end in the application too, an API asking for a stronger sign-in sends the person
+through a step-up and back, and tokens can be bound to a key (DPoP). For `@clavia-auth/core` `^0.3.0` and Next.js
+16 and later. Tested against Clavia 0.6.1 and `edge`, end to end through the example application: back-channel
+logout, step-up, and a DPoP client signing in, refreshing and calling userinfo.
+
 ### Changed
 
 - **Breaking:** `@clavia-auth/core` `^0.3.0` (was `^0.2.1`). Core now requires a replay cache, where back-channel
@@ -45,5 +52,6 @@ processes on one Redis.
 - `proxy()`, for `proxy.ts`: a browser without a session cookie is sent to sign in, and back to the page it asked
   for.
 
-[Unreleased]: https://github.com/clavia-auth/clavia-js-next/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/clavia-auth/clavia-js-next/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/clavia-auth/clavia-js-next/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/clavia-auth/clavia-js-next/releases/tag/v0.1.0
