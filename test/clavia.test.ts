@@ -45,10 +45,17 @@ function clock(start = Date.now()) {
 const API = "https://reports.example.test";
 let api: (request: Request) => Response = () => new Response("no API in this test", { status: 500 });
 
-async function setUp(accessTokenLifetime = 300) {
+async function setUp(accessTokenLifetime = 300, { dpop = false }: { dpop?: boolean } = {}) {
   const time = clock();
-  const provider = await fakeProvider({ clock: time, accessTokenLifetime, person: { sub: "usr_1", name: "Ada" } });
+  const provider = await fakeProvider({
+    clock: time,
+    accessTokenLifetime,
+    person: { sub: "usr_1", name: "Ada" },
+    // A client registered with dpop_bound_access_tokens: the issuer refuses a token request without a proof.
+    requireDpop: dpop,
+  });
   const clavia = createClavia({
+    dpop,
     issuer: provider.issuer,
     clientId: provider.clientId,
     clientSecret: provider.clientSecret,
@@ -422,5 +429,120 @@ describe("proxy()", () => {
 
     expect(response.status).toBe(303);
     expect(new URL(response.headers.get("Location") ?? "").searchParams.has("return_to")).toBe(false);
+  });
+});
+
+describe("DPoP", () => {
+  async function userinfoEndpoint(provider: FakeProvider): Promise<string> {
+    const discovery = await provider.fetch(`${provider.issuer}/.well-known/openid-configuration`);
+    const { userinfo_endpoint } = (await discovery.json()) as { userinfo_endpoint: string };
+
+    return userinfo_endpoint;
+  }
+
+  it("signs in with `dpop: true` against an issuer that refuses tokens without a proof", async () => {
+    const { clavia, provider } = await setUp(300, { dpop: true });
+
+    const done = await signIn(clavia, provider);
+
+    expect(done.status).toBe(303);
+    expect(new URL(done.headers.get("Location") ?? "", APP).pathname).toBe("/reports");
+    expect(await clavia.session()).toMatchObject({ person: { sub: "usr_1" } });
+  });
+
+  it("calls the issuer's userinfo through fetch() with a proof made by the session's key", async () => {
+    const { clavia, provider } = await setUp(300, { dpop: true });
+    await signIn(clavia, provider);
+
+    const answer = await clavia.fetch(await userinfoEndpoint(provider));
+
+    expect(answer.status).toBe(200);
+    expect(await answer.json()).toMatchObject({ sub: "usr_1", name: "Ada" });
+  });
+
+  it("sends a bound token as DPoP with a proof naming it, never as Bearer", async () => {
+    const { clavia, provider } = await setUp(300, { dpop: true });
+    await signIn(clavia, provider);
+    const seen: { authorization: string | null; proof: string | null }[] = [];
+    api = (request) => {
+      seen.push({ authorization: request.headers.get("Authorization"), proof: request.headers.get("DPoP") });
+
+      return Response.json({ reports: 3 });
+    };
+
+    await clavia.fetch(`${API}/api/reports`, { method: "POST", body: "{}" });
+
+    expect(seen).toHaveLength(1);
+    const { authorization, proof } = seen[0] ?? { authorization: null, proof: null };
+    expect(authorization).toMatch(/^DPoP /);
+    expect(proof).not.toBeNull();
+    const [header, claims] = (proof ?? "")
+      .split(".")
+      .slice(0, 2)
+      .map((part) => JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/"))) as Record<string, unknown>);
+    expect(header).toMatchObject({ typ: "dpop+jwt", alg: "ES256" });
+    expect(claims).toMatchObject({ htm: "POST", htu: `${API}/api/reports` });
+    expect(claims?.ath).toEqual(expect.any(String));
+  });
+
+  it("sends the call again once with the nonce an API asks for", async () => {
+    const { clavia, provider } = await setUp(300, { dpop: true });
+    await signIn(clavia, provider);
+    const proofs: string[] = [];
+    api = (request) => {
+      const proof = request.headers.get("DPoP") ?? "";
+      proofs.push(proof);
+      const claims = JSON.parse(atob((proof.split(".")[1] ?? "").replace(/-/g, "+").replace(/_/g, "/"))) as {
+        nonce?: string;
+      };
+
+      return claims.nonce === "n-1"
+        ? Response.json({ reports: 3 })
+        : new Response(null, {
+            status: 401,
+            headers: { "WWW-Authenticate": 'DPoP error="use_dpop_nonce"', "DPoP-Nonce": "n-1" },
+          });
+    };
+
+    const answer = await clavia.fetch(`${API}/api/reports`);
+
+    expect(answer.status).toBe(200);
+    expect(proofs).toHaveLength(2);
+  });
+
+  it("refreshes with a proof when the access token is due, and keeps the same key", async () => {
+    const { clavia, provider, time } = await setUp(120, { dpop: true });
+    await signIn(clavia, provider);
+    const before = await clavia.accessToken();
+    time.advance(90_000);
+
+    const after = await clavia.accessToken();
+
+    expect(after).not.toBeNull();
+    expect(after).not.toBe(before);
+    const answer = await clavia.fetch(await userinfoEndpoint(provider));
+    expect(answer.status).toBe(200);
+  });
+
+  it("cannot sign in without `dpop` when the issuer refuses tokens without a proof", async () => {
+    const time = clock();
+    const provider = await fakeProvider({ clock: time, requireDpop: true });
+    const clavia = createClavia({
+      issuer: provider.issuer,
+      clientId: provider.clientId,
+      clientSecret: provider.clientSecret,
+      appUrl: APP,
+      sessionKey: KEY,
+      sessions: memorySessionStore({ production: false, clock: time }),
+      attempts: memoryAttemptStore({ production: false, clock: time }),
+      replayCache: memoryReplayCache({ production: false, clock: time }),
+      fetch: (input, init) => provider.fetch(new Request(input, init)),
+      clock: time,
+    });
+
+    const done = await signIn(clavia, provider);
+
+    expect(done.status).toBeGreaterThanOrEqual(400);
+    expect(await clavia.session()).toBeNull();
   });
 });
