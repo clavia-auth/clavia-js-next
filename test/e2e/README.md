@@ -11,6 +11,13 @@ and against `edge` (`.github/workflows/e2e.yml`).
   back to it; twenty server components rendering at once make one refresh (two of the processes add 12 and 18 hours
   to their clock, `CLAVIA_EXAMPLE_CLOCK_OFFSET`, so the token is due to them), the session survives it; and the
   person signs out at Clavia.
+- `dpop.test.ts`: a client registered with `dpop_bound_access_tokens`, whose every token request Clavia refuses
+  without a proof, signs in through the example with `dpop: true` (`CLAVIA_DPOP=1`), calls userinfo through
+  `clavia.fetch()`, and refreshes once for twenty server components. The example's test-only `/bearer` probe
+  (`CLAVIA_EXAMPLE_PROBES=1`) shows that Clavia refuses the bound token sent without a proof, from the server and
+  without showing it. The refresh is forced by marking the stored token expired with the session key, through
+  core's sealing module loaded from its build: a clock ahead, as in `sign-in.test.ts`, would date the proofs ahead,
+  and Clavia accepts them at most 5 seconds ahead.
 
 ## On your machine
 
