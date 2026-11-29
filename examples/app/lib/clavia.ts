@@ -3,7 +3,7 @@
 
 import { readFileSync } from "node:fs";
 
-import { redisAttemptStore, redisSessionStore } from "@clavia-auth/core/redis";
+import { redisAttemptStore, redisReplayCache, redisSessionStore } from "@clavia-auth/core/redis";
 import { createClavia } from "@clavia-auth/next";
 import { Redis } from "ioredis";
 
@@ -20,6 +20,11 @@ const offset = Number(process.env.CLAVIA_EXAMPLE_CLOCK_OFFSET ?? "0") * 1000;
 export const clavia = createClavia({
   sessions: redisSessionStore(redis),
   attempts: redisAttemptStore(redis),
+  // Back-channel logout tokens, each accepted once, on the Redis every process shares.
+  replayCache: redisReplayCache(redis),
+  // The one API the session's access token is for, and what to ask of it (the step-up test sets both).
+  ...(process.env.CLAVIA_AUDIENCE ? { audience: process.env.CLAVIA_AUDIENCE } : {}),
+  ...(process.env.CLAVIA_SCOPES ? { scopes: process.env.CLAVIA_SCOPES.split(" ") } : {}),
   ...(offset === 0 ? {} : { clock: { now: () => Date.now() + offset } }),
   ...(process.env.CLAVIA_EXAMPLE_CONNECT_TO ? { fetch: issuerFetch(process.env.CLAVIA_EXAMPLE_CONNECT_TO) } : {}),
 });

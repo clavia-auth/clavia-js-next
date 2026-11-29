@@ -3,24 +3,18 @@
 // docs/design/sdks.md §7, §8, §9 slice 3). Nothing here is faked. Needs `npm run build` and
 // `npx next build examples/app` first, Playwright's Chromium, and a Redis at CLAVIA_E2E_REDIS_URL.
 
-import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { createServer, type AddressInfo } from "node:net";
 
 import type { BrowserContext, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { launchBrowser, type StackBrowser } from "./support/browser.js";
+import { type Example, freePort, startExample } from "./support/example.js";
 import { address, caPath, DOMAIN, httpsPort, ISSUER, management } from "./support/stack.js";
 
 const redisUrl = process.env.CLAVIA_E2E_REDIS_URL;
 const HOUR = 3600;
-
-interface Example {
-  readonly url: string;
-  readonly process: ChildProcess;
-}
 
 describe.skipIf(redisUrl === undefined || redisUrl === "")("sign-in with Next.js, on Clavia's stack", () => {
   const api = management();
@@ -165,46 +159,3 @@ describe.skipIf(redisUrl === undefined || redisUrl === "")("sign-in with Next.js
     return page.locator(".fingerprint").allTextContents();
   }
 });
-
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = createServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const { port } = server.address() as AddressInfo;
-      server.close(() => {
-        resolve(port);
-      });
-    });
-  });
-}
-
-/** The example, built, as its own process: `next start examples/app`, ready once Next.js says so. */
-function startExample(env: Record<string, string>, port: number): Promise<Example> {
-  const child = spawn(
-    process.execPath,
-    ["node_modules/next/dist/bin/next", "start", "examples/app", "-p", String(port), "-H", "127.0.0.1"],
-    { env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"] },
-  );
-  let output = "";
-
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      child.kill();
-      reject(new Error(`The example did not start:\n${output}`));
-    }, 60_000);
-    const read = (chunk: Buffer) => {
-      output += chunk.toString();
-      if (output.includes("Ready")) {
-        clearTimeout(timer);
-        resolve({ url: `http://localhost:${String(port)}`, process: child });
-      }
-    };
-    child.stdout.on("data", read);
-    child.stderr.on("data", read);
-    child.once("exit", (code) => {
-      clearTimeout(timer);
-      reject(new Error(`The example exited (${String(code)}):\n${output}`));
-    });
-  });
-}
