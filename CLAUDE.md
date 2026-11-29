@@ -8,9 +8,10 @@ This repository is the Clavia SDK for Next.js App Router applications: the npm p
 [Effect](https://github.com/clavia-auth/clavia-js-effect)) for applications that sign people in with
 [Clavia](https://github.com/clavia-auth/clavia), an OAuth 2.1 / OpenID Connect authorization server.
 
-**Status: first slice.** The SDKs are designed in clavia#224 (`docs/design/sdks.md` in clavia). Sign-in is here
-(slice 3): `createClavia`, `routes()`, `session()`, `requireSession()`, `accessToken()` and `proxy()`, on
-`@clavia-auth/core` 0.2.1. Back-channel logout, step-up, `fetch()` and DPoP follow in their own slices.
+**Status: slices 3 and 4.** The SDKs are designed in clavia#224 (`docs/design/sdks.md` in clavia). Sign-in is here
+(slice 3): `createClavia`, `routes()`, `session()`, `requireSession()`, `accessToken()` and `proxy()`; and slice 4:
+back-channel logout through `routes()`, and `fetch()` with step-up. On `@clavia-auth/core` 0.3. DPoP follows in its
+own slice.
 
 ## Working agreements
 
@@ -36,7 +37,9 @@ This repository is the Clavia SDK for Next.js App Router applications: the npm p
   the options and the `CLAVIA_*` environment defaults (the core reads no environment; this package does).
 - `examples/app/` is a Next.js 16 application on the package as built (`npm run build`, then
   `npx next build examples/app`); `test/e2e/` drives it with Chromium against Clavia's stack (`test/e2e/README.md`),
-  run by `npm run e2e`, not by `npm run check`.
+  run by `npm run e2e`, not by `npm run check`. `test/e2e/compose.override.yaml`, merged into the stack, lets Clavia
+  reach the example's back-channel logout URI on this machine (`app.clavia.test`), through an https door the test
+  opens (`test/e2e/support/example.ts`).
 - The package runs inside Next.js's bundler: it imports `next/headers`, `next/navigation` and `next/server` by
   their bare names (`moduleResolution: Bundler`). With `.js`, Next.js cannot rewrite `next/navigation` for a route
   handler, and its build fails.

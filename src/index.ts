@@ -28,4 +28,11 @@ export {
   type RequireSessionOptions,
 } from "./clavia.js";
 export type { ClaviaNextOptions } from "./options.js";
-export { type CurrentSession, isSignInRefused, SignInRefused, type SignInRefusal } from "@clavia-auth/core";
+export {
+  type CurrentSession,
+  isSignInRefused,
+  isStepUpRequired,
+  SignInRefused,
+  type SignInRefusal,
+  StepUpRequired,
+} from "@clavia-auth/core";

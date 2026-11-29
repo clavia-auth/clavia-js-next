@@ -13,19 +13,20 @@ npm install @clavia-auth/next @clavia-auth/core ioredis
 ```ts
 // lib/clavia.ts
 import { createClavia } from "@clavia-auth/next";
-import { redisAttemptStore, redisSessionStore } from "@clavia-auth/core/redis";
+import { redisAttemptStore, redisReplayCache, redisSessionStore } from "@clavia-auth/core/redis";
 import { Redis } from "ioredis";
 
 const redis = new Redis(process.env.REDIS_URL!);
 export const clavia = createClavia({
   sessions: redisSessionStore(redis),
   attempts: redisAttemptStore(redis),
+  replayCache: redisReplayCache(redis), // back-channel logout tokens, each accepted once
   audience: "https://reports.example.com", // the one API the access token is for, if any
 });
 ```
 
 ```ts
-// app/auth/[action]/route.ts: sign-in, callback, sign-out
+// app/auth/[action]/route.ts: sign-in, callback, sign-out, back-channel logout
 import { clavia } from "@/lib/clavia";
 
 export const { GET, POST } = clavia.routes();
@@ -44,11 +45,14 @@ export const config = { matcher: ["/((?!_next/|favicon.ico).*)"] };
 const session = await clavia.session(); // { person, scopes, data } | null, never a token
 const { person } = await clavia.requireSession(); // or a redirect to sign in, and back
 const token = await clavia.accessToken(); // string | null: call your API from the server
+const answer = await clavia.fetch("https://reports.example.com/api/reports"); // the token attached, step-up handled
 ```
 
 - **Configuration** comes from the environment unless given: `CLAVIA_ISSUER`, `CLAVIA_CLIENT_ID`, `CLAVIA_CLIENT_SECRET`, `CLAVIA_APP_URL` (the application's origin) and `CLAVIA_SESSION_KEY` (32 random bytes, base64url; several, comma-separated, to rotate). Everything is read and checked at the first use, so `next build` needs none of it.
-- **Register the client at Clavia** with `{CLAVIA_APP_URL}/auth/callback` as its redirect URI, and `{CLAVIA_APP_URL}/` as a post-logout redirect URI (`signedOutPath`).
-- **Sessions** are kept in Redis in production (`@clavia-auth/core/redis`, shared by every process). Without stores, `createClavia` keeps them in memory, for development only: that is refused when `NODE_ENV` is `production`.
+- **Register the client at Clavia** with `{CLAVIA_APP_URL}/auth/callback` as its redirect URI, `{CLAVIA_APP_URL}/` as a post-logout redirect URI (`signedOutPath`), and `{CLAVIA_APP_URL}/auth/backchannel-logout` as its back-channel logout URI.
+- **Sessions** are kept in Redis in production (`@clavia-auth/core/redis`, shared by every process), with the sign-in attempts and the replay cache. Without them, `createClavia` keeps them in memory, for development only: that is refused when `NODE_ENV` is `production`.
+- **Sessions ended at Clavia end here too**: when an operator, a deactivation or a directory ends a person's session at Clavia, it posts a logout token to the back-channel logout URI, server to server, and their sessions end in the application (Back-Channel Logout 1.0). The proxy never redirects that route.
+- **Step-up**: when an API answers that it needs a stronger sign-in (RFC 9470), `clavia.fetch()` sends the person to sign in again at the level the API names, and back to the page they were on, which the proxy tells it.
 - **Refresh** happens on the server, under the session's lock, across processes: twenty server components rendering at once make one refresh. No cookie changes, so a server component, which cannot set one, can refresh.
 - **Sign-out** is a `POST` from a form of your own pages: `<form method="post" action="/auth/sign-out"><button>Sign out</button></form>`. It ends the session at Clavia too.
 
