@@ -1,0 +1,5 @@
+dist/
+coverage/
+package-lock.json
+examples/app/.next/
+examples/app/next-env.d.ts
