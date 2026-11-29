@@ -8,8 +8,14 @@ import { request as httpRequest } from "node:http";
 import { createServer as createHttpsServer, type Server } from "node:https";
 import { createServer, type AddressInfo } from "node:net";
 
+/** The example's basePath (examples/app/base-path.ts): its pages are under it. */
+export const BASE_PATH = "/app";
+
 export interface Example {
+  /** The example's first page: its origin and basePath (`http://localhost:3000/app`). */
   readonly url: string;
+  /** Its origin alone, which is `CLAVIA_APP_URL`. */
+  readonly origin: string;
   readonly process: ChildProcess;
 }
 
@@ -44,7 +50,11 @@ export function startExample(env: Record<string, string>, port: number): Promise
       output += chunk.toString();
       if (output.includes("Ready")) {
         clearTimeout(timer);
-        resolve({ url: `http://localhost:${String(port)}`, process: child });
+        resolve({
+          url: `http://localhost:${String(port)}${BASE_PATH}`,
+          origin: `http://localhost:${String(port)}`,
+          process: child,
+        });
       }
     };
     child.stdout.on("data", read);

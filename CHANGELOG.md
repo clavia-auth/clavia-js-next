@@ -7,6 +7,13 @@ All notable changes to `@clavia-auth/next` are written here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `basePath`: an application under `next.config`'s `basePath` (`/dashboard`, beside something else on its host)
+  passes it to `createClavia`. The routes, the address after sign-in and after sign-out, `requireSession()`,
+  `fetch()`'s step-up and `proxy()` then carry it where the browser leaves Next's routing, while every path given
+  stays written without it. Without it, nothing changes.
+
 ## [0.3.0] - 2026-11-29
 
 `@clavia-auth/core` 0.4 is accepted beside 0.3. Nothing changes for an application on core 0.3. Tested against

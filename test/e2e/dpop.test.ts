@@ -20,7 +20,7 @@ import type { BrowserContext, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { launchBrowser, type StackBrowser } from "./support/browser.js";
-import { type Example, freePort, startExample } from "./support/example.js";
+import { BASE_PATH, type Example, freePort, startExample } from "./support/example.js";
 import { address, caPath, DOMAIN, httpsPort, ISSUER, management, stackFetch } from "./support/stack.js";
 
 const redisUrl = process.env.CLAVIA_E2E_REDIS_URL;
@@ -59,8 +59,8 @@ describe.skipIf(redisUrl === undefined || redisUrl === "")("DPoP with Next.js, o
       name: `Next.js DPoP example ${randomBytes(4).toString("hex")}`,
       client_type: "confidential",
       token_endpoint_auth_method: "client_secret_basic",
-      redirect_uris: [`${appUrl}/auth/callback`],
-      post_logout_redirect_uris: [`${appUrl}/`],
+      redirect_uris: [`${appUrl}${BASE_PATH}/auth/callback`],
+      post_logout_redirect_uris: [`${appUrl}${BASE_PATH}`],
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
       is_first_party: true,

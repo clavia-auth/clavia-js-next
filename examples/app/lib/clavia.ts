@@ -7,6 +7,8 @@ import { redisAttemptStore, redisReplayCache, redisSessionStore } from "@clavia-
 import { createClavia } from "@clavia-auth/next";
 import { Redis } from "ioredis";
 
+import { BASE_PATH } from "@/base-path";
+
 // Connected at the first command, not when `next build` loads this module.
 const redis = new Redis(process.env.REDIS_URL ?? "redis://127.0.0.1:6379", { lazyConnect: true });
 
@@ -26,6 +28,8 @@ export const serverFetch: typeof fetch = process.env.CLAVIA_EXAMPLE_CONNECT_TO
   : (input, init) => fetch(input, init);
 
 export const clavia = createClavia({
+  // next.config.ts's basePath: the routes, the address after sign-in and after sign-out carry it.
+  basePath: BASE_PATH,
   sessions: redisSessionStore(redis),
   attempts: redisAttemptStore(redis),
   // Back-channel logout tokens, each accepted once, on the Redis every process shares.
