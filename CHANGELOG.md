@@ -7,6 +7,16 @@ All notable changes to `@clavia-auth/next` are written here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-29
+
+An application under a `basePath` can sign people in, and `@clavia-auth/core` 0.5 is accepted beside 0.3 and 0.4.
+Tested against Clavia 0.6.1 and `edge`, with the example application under a `basePath`, on core 0.5.
+
+### Changed
+
+- `@clavia-auth/core` 0.5 is accepted too (`^0.3.0 || ^0.4.0 || ^0.5.0`): its change is in
+  `@clavia-auth/core/management`, and this package works the same on it.
+
 ### Added
 
 - `basePath`: an application under `next.config`'s `basePath` (`/dashboard`, beside something else on its host)
@@ -69,7 +79,8 @@ processes on one Redis.
 - `proxy()`, for `proxy.ts`: a browser without a session cookie is sent to sign in, and back to the page it asked
   for.
 
-[Unreleased]: https://github.com/clavia-auth/clavia-js-next/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/clavia-auth/clavia-js-next/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/clavia-auth/clavia-js-next/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/clavia-auth/clavia-js-next/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/clavia-auth/clavia-js-next/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/clavia-auth/clavia-js-next/releases/tag/v0.1.0
