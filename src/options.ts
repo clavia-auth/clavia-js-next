@@ -2,7 +2,9 @@ import {
   type AttemptStore,
   type ClaviaOptions,
   memoryAttemptStore,
+  memoryReplayCache,
   memorySessionStore,
+  type ReplayCache,
   type SessionStore,
 } from "@clavia-auth/core";
 
@@ -19,8 +21,10 @@ import {
  * | `appUrl`       | `CLAVIA_APP_URL`                                      |
  * | `sessionKey`   | `CLAVIA_SESSION_KEY` (several keys, comma-separated)  |
  *
- * `sessions` and `attempts` default to in-memory stores, for development: they are refused when `NODE_ENV` is
- * `production`, where the stores of `@clavia-auth/core/redis` serve every process.
+ * `sessions`, `attempts` and `replayCache` (where back-channel logout tokens are remembered, so each is accepted
+ * once) default to in-memory stores, for development: they are refused when `NODE_ENV` is `production`, where the
+ * stores of `@clavia-auth/core/redis` serve every process (`redisSessionStore`, `redisAttemptStore`,
+ * `redisReplayCache`).
  */
 export type ClaviaNextOptions = Partial<ClaviaOptions>;
 
@@ -46,6 +50,7 @@ export function coreOptions(options: ClaviaNextOptions, env: NodeJS.ProcessEnv =
   const production = env.NODE_ENV === "production";
   const sessions: SessionStore = options.sessions ?? memorySessionStore({ production });
   const attempts: AttemptStore = options.attempts ?? memoryAttemptStore({ production });
+  const replayCache: ReplayCache = options.replayCache ?? memoryReplayCache({ production });
 
   return {
     ...options,
@@ -60,5 +65,6 @@ export function coreOptions(options: ClaviaNextOptions, env: NodeJS.ProcessEnv =
         .map((key) => key.trim()),
     sessions,
     attempts,
+    replayCache,
   };
 }

@@ -1,4 +1,4 @@
-import { memoryAttemptStore, memorySessionStore } from "@clavia-auth/core";
+import { memoryAttemptStore, memoryReplayCache, memorySessionStore } from "@clavia-auth/core";
 import { fakeProvider, type FakeProvider } from "@clavia-auth/core/testing";
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -41,6 +41,10 @@ function clock(start = Date.now()) {
   };
 }
 
+/** An API the application calls with `clavia.fetch()`; each test says how it answers. */
+const API = "https://reports.example.test";
+let api: (request: Request) => Response = () => new Response("no API in this test", { status: 500 });
+
 async function setUp(accessTokenLifetime = 300) {
   const time = clock();
   const provider = await fakeProvider({ clock: time, accessTokenLifetime, person: { sub: "usr_1", name: "Ada" } });
@@ -52,7 +56,12 @@ async function setUp(accessTokenLifetime = 300) {
     sessionKey: KEY,
     sessions: memorySessionStore({ production: false, clock: time }),
     attempts: memoryAttemptStore({ production: false, clock: time }),
-    fetch: provider.fetch,
+    replayCache: memoryReplayCache({ production: false, clock: time }),
+    fetch: (input, init) => {
+      const request = new Request(input, init);
+
+      return request.url.startsWith(`${API}/`) ? Promise.resolve(api(request)) : provider.fetch(request);
+    },
     clock: time,
   });
 
@@ -91,6 +100,7 @@ function cookieHeader(): string {
 beforeEach(() => {
   browser.cookies.clear();
   browser.headers = new Headers();
+  api = () => new Response("no API in this test", { status: 500 });
 });
 
 describe("createClavia", () => {
@@ -135,13 +145,17 @@ describe("createClavia", () => {
       CLAVIA_SESSION_KEY: KEY,
     };
 
+    const stores = {
+      sessions: memorySessionStore({ production: false }),
+      attempts: memoryAttemptStore({ production: false }),
+      replayCache: memoryReplayCache({ production: false }),
+    };
+
     expect(() => coreOptions({}, env)).toThrow(/refused in production/);
-    expect(() =>
-      coreOptions(
-        { sessions: memorySessionStore({ production: false }), attempts: memoryAttemptStore({ production: false }) },
-        env,
-      ),
-    ).not.toThrow();
+    expect(() => coreOptions({ sessions: stores.sessions, attempts: stores.attempts }, env)).toThrow(
+      /memoryReplayCache .*refused in production/,
+    );
+    expect(() => coreOptions(stores, env)).not.toThrow();
   });
 });
 
@@ -176,6 +190,126 @@ describe("routes()", () => {
 
     expect(out.status).toBe(303);
     expect(await clavia.session()).toBeNull();
+  });
+});
+
+describe("back-channel logout, through routes()", () => {
+  function logout(clavia: NextClavia, token: string) {
+    return clavia.routes().POST(
+      new Request(`${APP}/auth/backchannel-logout`, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ logout_token: token }),
+      }),
+    );
+  }
+
+  it("ends the session Clavia names, with no cookie and no Origin: Clavia posts it server to server", async () => {
+    const { clavia, provider } = await setUp();
+    await signIn(clavia, provider);
+    expect(await clavia.session()).not.toBeNull();
+
+    const answer = await logout(clavia, await provider.logoutToken());
+
+    expect(answer.status).toBe(200);
+    expect(answer.headers.get("Cache-Control")).toBe("no-store");
+    expect(await clavia.session()).toBeNull();
+  });
+
+  it("accepts a logout token once", async () => {
+    const { clavia, provider } = await setUp();
+    await signIn(clavia, provider);
+    const token = await provider.logoutToken();
+
+    expect((await logout(clavia, token)).status).toBe(200);
+    expect((await logout(clavia, token)).status).toBe(400);
+  });
+
+  it("refuses a logout token the issuer did not sign, and keeps the session", async () => {
+    const { clavia, provider } = await setUp();
+    await signIn(clavia, provider);
+
+    const answer = await logout(clavia, await provider.logoutToken({ signedWith: "foreign" }));
+
+    expect(answer.status).toBe(400);
+    expect(await clavia.session()).not.toBeNull();
+  });
+});
+
+describe("fetch()", () => {
+  it("calls the API with the session's token, and gives its answer", async () => {
+    const { clavia, provider } = await setUp();
+    await signIn(clavia, provider);
+    const token = await clavia.accessToken();
+    let seen: string | null = null;
+    api = (request) => {
+      seen = request.headers.get("Authorization");
+
+      return Response.json({ reports: 3 });
+    };
+
+    const answer = await clavia.fetch(`${API}/api/reports`);
+
+    expect(await answer.json()).toEqual({ reports: 3 });
+    expect(seen).toBe(`Bearer ${token ?? ""}`);
+  });
+
+  it("gives back any other refusal as the API sent it", async () => {
+    const { clavia, provider } = await setUp();
+    await signIn(clavia, provider);
+    api = () =>
+      new Response("forbidden", { status: 403, headers: { "WWW-Authenticate": 'Bearer error="insufficient_scope"' } });
+
+    const answer = await clavia.fetch(`${API}/api/reports`);
+
+    expect(answer.status).toBe(403);
+  });
+
+  it("sends a person without a session to sign in, back to the page", async () => {
+    const { clavia } = await setUp();
+    browser.headers.set(RETURN_TO_HEADER, "/reports");
+
+    await expect(clavia.fetch(`${API}/api/reports`)).rejects.toMatchObject({
+      location: "/auth/sign-in?return_to=%2Freports",
+    });
+  });
+
+  it("sends the person through a step-up when the API asks for a stronger sign-in, and back to the page", async () => {
+    const { clavia, provider } = await setUp();
+    await signIn(clavia, provider);
+    browser.headers.set(RETURN_TO_HEADER, "/reports?year=2026");
+    api = () =>
+      new Response(null, {
+        status: 401,
+        headers: {
+          "WWW-Authenticate":
+            'Bearer error="insufficient_user_authentication", acr_values="urn:clavia:acr:mfa", max_age=300',
+        },
+      });
+
+    const refusal: unknown = await clavia.fetch(`${API}/api/reports`).catch((error: unknown) => error);
+
+    const location = new URL((refusal as { location: string }).location, APP);
+    expect(location.pathname).toBe("/auth/sign-in");
+    expect(Object.fromEntries(location.searchParams)).toEqual({
+      acr_values: "urn:clavia:acr:mfa",
+      max_age: "300",
+      return_to: "/reports?year=2026",
+    });
+  });
+
+  it("comes back to / after a step-up when the page has no local path to return to", async () => {
+    const { clavia, provider } = await setUp();
+    await signIn(clavia, provider);
+    api = () =>
+      new Response(null, {
+        status: 401,
+        headers: { "WWW-Authenticate": 'Bearer error="insufficient_user_authentication", acr_values="mfa"' },
+      });
+
+    await expect(clavia.fetch(`${API}/api/reports`, undefined, { returnTo: "//evil.example" })).rejects.toMatchObject({
+      location: "/auth/sign-in?acr_values=mfa&return_to=%2F",
+    });
   });
 });
 
@@ -275,6 +409,7 @@ describe("proxy()", () => {
     ["a public path given as a string", "/pricing", {}],
     ["the sign-in route", "/auth/sign-in", {}],
     ["the callback", "/auth/callback?code=x", {}],
+    ["back-channel logout, posted without a cookie", "/auth/backchannel-logout", { method: "POST" }],
     ["a POST, for its route to refuse", "/reports", { method: "POST" }],
   ])("lets through %s", async (_, path, init) => {
     const response = await proxied(path, init);

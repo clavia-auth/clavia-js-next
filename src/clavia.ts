@@ -1,6 +1,11 @@
 import "server-only";
 
-import { type Clavia as CoreClavia, createClavia as createCoreClavia, type CurrentSession } from "@clavia-auth/core";
+import {
+  type Clavia as CoreClavia,
+  createClavia as createCoreClavia,
+  type CurrentSession,
+  isStepUpRequired,
+} from "@clavia-auth/core";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { type NextRequest, NextResponse } from "next/server";
@@ -37,8 +42,14 @@ export interface RequireSessionOptions {
 /** Clavia for a Next.js App Router application. */
 export interface NextClavia {
   /**
-   * The route handlers of sign-in, the callback and sign-out, for `app/auth/[action]/route.ts` (or the folder of
-   * `routes.base`): `GET {base}/sign-in`, `GET {base}/callback`, `POST {base}/sign-out`.
+   * The route handlers of sign-in, the callback, sign-out and back-channel logout, for `app/auth/[action]/route.ts`
+   * (or the folder of `routes.base`): `GET {base}/sign-in`, `GET {base}/callback`, `POST {base}/sign-out` and
+   * `POST {base}/backchannel-logout`.
+   *
+   * Register `{appUrl}{base}/backchannel-logout` as the client's back-channel logout URI at Clavia: when a person's
+   * session ends there (an operator, a deactivation, a directory), Clavia posts a signed logout token to it, server
+   * to server, and every session of that person's Clavia session ends here too (Back-Channel Logout 1.0). The token
+   * is checked by `@clavia-auth/core`, and accepted once (`replayCache`).
    *
    * @example
    * ```ts
@@ -94,9 +105,35 @@ export interface NextClavia {
   accessToken(): Promise<string | null>;
 
   /**
+   * Calls an API with the session's access token: `fetch(input, init)`, with `Authorization` added, the token
+   * refreshed first when due, and a DPoP proof when `dpop` is on. Server-side only; the token never reaches the
+   * browser, and no redirect is followed.
+   *
+   * Resolves with the API's answer, a refusal included. Without a session, it sends the person to sign in, as
+   * `requireSession()` does. When the API asks for a stronger sign-in (RFC 9470), it sends the person to sign in
+   * again at the level the API names, and back to the page they were on: Clavia asks for one more factor, then the
+   * call is made again by the page. "The page they were on" is the path `proxy()` saw, `returnTo` when given, or
+   * `/`.
+   *
+   * @example
+   * ```tsx
+   * export default async function Reports() {
+   *   const answer = await clavia.fetch("https://reports.example.com/api/reports");
+   *   const reports: Report[] = await answer.json();
+   *   return <ReportList reports={reports} />;
+   * }
+   * ```
+   */
+  fetch(input: string | URL | Request, init?: RequestInit, options?: RequireSessionOptions): Promise<Response>;
+
+  /**
    * A `proxy.ts` that sends a browser without a session cookie to sign in, and back to the page it asked for.
    * A shortcut only: it reads no session, so a page still checks with `session()` or `requireSession()`. Only
-   * `GET` and `HEAD` are redirected; anything else goes on, for its route to refuse.
+   * `GET` and `HEAD` are redirected; anything else goes on, for its route to refuse. The routes of `routes()` are
+   * never redirected, back-channel logout included: Clavia posts to it without a cookie.
+   *
+   * For a request it lets through, it tells the page which path was asked for, so `requireSession()` and
+   * `fetch()` send the person back there after signing in, or after a step-up.
    *
    * @example
    * ```ts
@@ -164,6 +201,20 @@ export function createClavia(options: ClaviaNextOptions = {}): NextClavia {
 
   const session = async (): Promise<CurrentSession | null> => core().session(await current());
 
+  /** Where to come back to after signing in: the path given, the path the proxy saw, or `/`. */
+  const comeBackTo = async (given: string | undefined): Promise<string | null> => {
+    const returnTo = given ?? (await headers()).get(RETURN_TO_HEADER) ?? "/";
+
+    return isLocalPath(returnTo) ? returnTo : null;
+  };
+
+  const signIn = async (given: string | undefined): Promise<never> => {
+    const returnTo = await comeBackTo(given);
+    const path = `${base}/sign-in`;
+
+    return redirect(returnTo === null ? path : `${path}?return_to=${encodeURIComponent(returnTo)}`);
+  };
+
   return {
     routes: () => ({
       GET: (request) => core().handle(request),
@@ -172,15 +223,26 @@ export function createClavia(options: ClaviaNextOptions = {}): NextClavia {
     session,
     async requireSession(required = {}) {
       const found = await session();
-      if (found !== null) {
-        return found;
-      }
-      const returnTo = required.returnTo ?? (await headers()).get(RETURN_TO_HEADER) ?? "/";
-      const signIn = `${base}/sign-in`;
 
-      return redirect(isLocalPath(returnTo) ? `${signIn}?return_to=${encodeURIComponent(returnTo)}` : signIn);
+      return found ?? signIn(required.returnTo);
     },
     accessToken: async () => core().accessToken(await current()),
+    async fetch(input, init, options = {}) {
+      let answer: Response | null;
+      try {
+        answer = await core().fetch(await current(), input, init);
+      } catch (error) {
+        if (!isStepUpRequired(error)) {
+          throw error;
+        }
+        const returnTo = await comeBackTo(options.returnTo);
+
+        // Back to the page after the step-up; without a local path to return to, to `/`.
+        return redirect(error.signInPath(returnTo ?? "/", base));
+      }
+
+      return answer ?? signIn(options.returnTo);
+    },
     proxy(proxied = {}) {
       const patterns = proxied.public ?? [];
 
