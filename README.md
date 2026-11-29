@@ -62,11 +62,12 @@ const answer = await clavia.fetch("https://reports.example.com/api/reports"); //
 
 ## The Clavia SDKs
 
-| Repository                                                          | Package               | For                                                          |
-| ------------------------------------------------------------------- | --------------------- | ------------------------------------------------------------ |
-| [clavia-js-core](https://github.com/clavia-auth/clavia-js-core)     | `@clavia-auth/core`   | Any JavaScript or TypeScript backend; the base of the others |
-| [clavia-js-next](https://github.com/clavia-auth/clavia-js-next)     | `@clavia-auth/next`   | Next.js App Router applications                              |
-| [clavia-js-effect](https://github.com/clavia-auth/clavia-js-effect) | `@clavia-auth/effect` | Effect applications                                          |
+| Repository                                                          | Package                  | For                                                          |
+| ------------------------------------------------------------------- | ------------------------ | ------------------------------------------------------------ |
+| [clavia-js-core](https://github.com/clavia-auth/clavia-js-core)     | `@clavia-auth/core`      | Any JavaScript or TypeScript backend; the base of the others |
+| [clavia-js-next](https://github.com/clavia-auth/clavia-js-next)     | `@clavia-auth/next`      | Next.js App Router applications                              |
+| [clavia-js-effect](https://github.com/clavia-auth/clavia-js-effect) | `@clavia-auth/effect`    | Effect applications                                          |
+| [clavia-php](https://github.com/clavia-auth/clavia-php)             | `clavia-auth/clavia-php` | PHP applications and APIs (PSR-7, PSR-15)                    |
 
 [Clavia](https://github.com/clavia-auth/clavia) is an open-source OAuth 2.1 / OpenID Connect authorization server.
 
