@@ -56,8 +56,9 @@ const answer = await clavia.fetch("https://reports.example.com/api/reports"); //
 - **Refresh** happens on the server, under the session's lock, across processes: twenty server components rendering at once make one refresh. No cookie changes, so a server component, which cannot set one, can refresh.
 - **DPoP** (RFC 9449): with `dpop: true`, for a client registered at Clavia with `dpop_bound_access_tokens`, each session gets a key of its own, made at sign-in and kept with the session, and every token request, userinfo call and `clavia.fetch()` carries a proof made with it. The access token is bound to that key: stolen, it is of no use. A nonce the issuer or an API asks for is sent from then on.
 - **Sign-out** is a `POST` from a form of your own pages: `<form method="post" action="/auth/sign-out"><button>Sign out</button></form>`. It ends the session at Clavia too.
+- **Under a `basePath`** (`next.config`'s `basePath: "/dashboard"`, for an application served beside something else on its host): pass the same `basePath` to `createClavia`. Every path you give stays written as your pages write paths, without the prefix (`routes.base`, `signedOutPath`, `requireSession({ returnTo })`, the proxy's public paths), and the prefix is added where the browser leaves Next's routing: the routes, the address after sign-in and after sign-out. Register the client's URIs with it (`{CLAVIA_APP_URL}/dashboard/auth/callback`, `{CLAVIA_APP_URL}/dashboard`, `{CLAVIA_APP_URL}/dashboard/auth/backchannel-logout`), and write it into a plain link or form (`action="/dashboard/auth/sign-out"`), which Next does not prefix. A sign-in link without `return_to` comes back to the application's first page.
 
-`examples/app` is a complete application, tested against Clavia with a real browser.
+`examples/app` is a complete application, served under the `basePath` `/app`, tested against Clavia with a real browser.
 
 ## The Clavia SDKs
 
