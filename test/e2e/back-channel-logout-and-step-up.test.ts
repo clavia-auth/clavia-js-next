@@ -12,7 +12,7 @@ import type { BrowserContext, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { launchBrowser } from "./support/browser.js";
-import { type Example, freePort, httpsDoor, startExample, totp } from "./support/example.js";
+import { BASE_PATH, type Example, freePort, httpsDoor, startExample, totp } from "./support/example.js";
 import { address, caPath, certificatePath, DOMAIN, httpsPort, ISSUER, management, work } from "./support/stack.js";
 
 const redisUrl = process.env.CLAVIA_E2E_REDIS_URL ?? "";
@@ -70,8 +70,8 @@ describe.skipIf(redisUrl === "")("sessions ended at Clavia, and step-up, with Ne
       name: `Next.js example ${randomBytes(4).toString("hex")}`,
       client_type: "confidential",
       token_endpoint_auth_method: "client_secret_basic",
-      redirect_uris: [`${appUrl}/auth/callback`],
-      post_logout_redirect_uris: [`${appUrl}/`],
+      redirect_uris: [`${appUrl}${BASE_PATH}/auth/callback`],
+      post_logout_redirect_uris: [`${appUrl}${BASE_PATH}`],
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
       is_first_party: true,
@@ -81,7 +81,7 @@ describe.skipIf(redisUrl === "")("sessions ended at Clavia, and step-up, with Ne
       ...(doorPort === null
         ? {}
         : {
-            backchannel_logout_uri: `https://app.${DOMAIN}:${String(doorPort)}/auth/backchannel-logout`,
+            backchannel_logout_uri: `https://app.${DOMAIN}:${String(doorPort)}${BASE_PATH}/auth/backchannel-logout`,
             backchannel_logout_session_required: true,
           }),
     });
@@ -123,13 +123,13 @@ describe.skipIf(redisUrl === "")("sessions ended at Clavia, and step-up, with Ne
   /** Signs in on Clavia's login page, from the example's home page, and lands back signed in. */
   async function signIn(example: Example, who: { email: string; password: string; name: string }) {
     await context.clearCookies();
-    await page.goto(`${example.url}/`);
+    await page.goto(example.url);
     await page.getByRole("link", { name: "Sign in" }).click();
     await page.waitForURL((url) => url.hostname === `auth.${DOMAIN}`);
     await page.locator('input[name="email"]').fill(who.email);
     await page.locator('input[name="password"]').fill(who.password);
     await page.locator('input[name="password"]').press("Enter");
-    await page.waitForURL(`${example.url}/`);
+    await page.waitForURL(example.url);
     expect(await page.locator("#person").textContent()).toContain(who.name);
   }
 
@@ -205,10 +205,11 @@ describe.skipIf(redisUrl === "")("sessions ended at Clavia, and step-up, with Ne
     let secret = "";
     for (let step = 0; step < 6; step++) {
       await page.waitForURL(
-        (url) => url.origin === example.url || (url.hostname === `auth.${DOMAIN}` && url.pathname.startsWith("/auth/")),
+        (url) =>
+          url.origin === example.origin || (url.hostname === `auth.${DOMAIN}` && url.pathname.startsWith("/auth/")),
       );
       const url = new URL(page.url());
-      if (url.origin === example.url) {
+      if (url.origin === example.origin) {
         return;
       }
       if (url.pathname.startsWith("/auth/consent")) {

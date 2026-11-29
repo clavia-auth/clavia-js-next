@@ -10,7 +10,7 @@ import type { BrowserContext, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { launchBrowser, type StackBrowser } from "./support/browser.js";
-import { type Example, freePort, startExample } from "./support/example.js";
+import { BASE_PATH, type Example, freePort, startExample } from "./support/example.js";
 import { address, caPath, DOMAIN, httpsPort, ISSUER, management } from "./support/stack.js";
 
 const redisUrl = process.env.CLAVIA_E2E_REDIS_URL;
@@ -49,8 +49,8 @@ describe.skipIf(redisUrl === undefined || redisUrl === "")("sign-in with Next.js
       name: `Next.js example ${randomBytes(4).toString("hex")}`,
       client_type: "confidential",
       token_endpoint_auth_method: "client_secret_basic",
-      redirect_uris: [`${appUrl}/auth/callback`],
-      post_logout_redirect_uris: [`${appUrl}/`],
+      redirect_uris: [`${appUrl}${BASE_PATH}/auth/callback`],
+      post_logout_redirect_uris: [`${appUrl}${BASE_PATH}`],
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
       is_first_party: true,
@@ -99,7 +99,7 @@ describe.skipIf(redisUrl === undefined || redisUrl === "")("sign-in with Next.js
   it("sends a signed-out browser to sign in from a protected page, and back to it", async () => {
     await page.goto(`${app.url}/reports`);
 
-    // The proxy sent it to /auth/sign-in?return_to=/reports, and the core on to Clavia.
+    // The proxy sent it to /app/auth/sign-in?return_to=/app/reports, and the core on to Clavia.
     await page.waitForURL((url) => url.hostname === `auth.${DOMAIN}`);
     await page.locator('input[name="email"]').fill(person.email);
     await page.locator('input[name="password"]').fill(person.password);
@@ -112,7 +112,7 @@ describe.skipIf(redisUrl === undefined || redisUrl === "")("sign-in with Next.js
   });
 
   it("shows the person on the home page, from a server component", async () => {
-    await page.goto(`${app.url}/`);
+    await page.goto(app.url);
 
     expect(await page.locator("#person").textContent()).toContain(person.name);
   });
@@ -143,10 +143,10 @@ describe.skipIf(redisUrl === undefined || redisUrl === "")("sign-in with Next.js
   it("signs out at Clavia too, and the session is gone everywhere", async () => {
     const visited: string[] = [];
     page.on("request", (request) => visited.push(request.url()));
-    await page.goto(`${app.url}/`);
+    await page.goto(app.url);
     await page.getByRole("button", { name: "Sign out" }).click();
 
-    await page.waitForURL((url) => url.origin === app.url && url.pathname === "/");
+    await page.waitForURL((url) => url.origin === app.origin && url.pathname === BASE_PATH);
     expect(await page.locator("body").textContent()).toContain("Signed out.");
     expect(visited.some((url) => url.startsWith(`${ISSUER}/oidc/logout?`))).toBe(true);
     expect(await context.cookies(app.url)).toEqual([]);
