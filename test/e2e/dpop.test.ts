@@ -6,17 +6,14 @@
 //
 // The refresh cannot be forced by running a process with its clock ahead, as sign-in.test.ts does: a DPoP proof
 // carries that clock's time, and Clavia accepts a proof at most 5 seconds ahead. So the test, which holds the
-// session key, marks the stored access token as already expired, as clavia-js-core's own DPoP test does. Core
-// exports no way to open a session (by design: only it seals and opens them), so this test-only helper loads
-// core's sealing module from its build by path; it follows core's layout, and fails loudly if that moves.
+// session key, marks the stored access token as already expired with core's test helper, `expireAccessToken`
+// (@clavia-auth/core/testing), as clavia-js-core's own DPoP test does.
 
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 
-import type { HandleDigest, Sealed, Session } from "@clavia-auth/core";
 import { redisSessionStore } from "@clavia-auth/core/redis";
+import { expireAccessToken } from "@clavia-auth/core/testing";
 import { Redis } from "ioredis";
 
 import type { BrowserContext, Page } from "playwright";
@@ -27,17 +24,6 @@ import { type Example, freePort, startExample } from "./support/example.js";
 import { address, caPath, DOMAIN, httpsPort, ISSUER, management, stackFetch } from "./support/stack.js";
 
 const redisUrl = process.env.CLAVIA_E2E_REDIS_URL;
-
-/** What this test needs of core's sealing, loaded from core's build (see the note at the top). */
-interface Sealing {
-  SessionKeys: { from(keys: string): Promise<unknown> };
-  openSession(keys: unknown, key: HandleDigest, sealed: Sealed): Promise<Session | null>;
-  sealSession(keys: unknown, key: HandleDigest, session: Session): Promise<Sealed>;
-}
-interface Handles {
-  handleDigest(handle: string): Promise<HandleDigest>;
-}
-const coreBuild = (path: string): string => pathToFileURL(resolve("node_modules/@clavia-auth/core/dist", path)).href;
 
 describe.skipIf(redisUrl === undefined || redisUrl === "")("DPoP with Next.js, on Clavia's stack", () => {
   const api = management();
@@ -140,7 +126,7 @@ describe.skipIf(redisUrl === undefined || redisUrl === "")("DPoP with Next.js, o
     const before = await fingerprints();
     expect(new Set(before).size).toBe(1);
     expect(before[0]).not.toBe("none");
-    await expireAccessToken();
+    await makeAccessTokenDue();
 
     // Due now: twenty components ask at once, and Clavia refuses a refresh without a proof for this client.
     const refreshed = await fingerprints();
@@ -156,23 +142,12 @@ describe.skipIf(redisUrl === undefined || redisUrl === "")("DPoP with Next.js, o
   });
 
   /** The session's access token made due now, in the store: the test holds the session key. Clavia's is untouched. */
-  async function expireAccessToken(): Promise<void> {
-    const sealing = (await import(coreBuild("session/sealing.js"))) as Sealing;
-    const handles = (await import(coreBuild("session/handle.js"))) as Handles;
+  async function makeAccessTokenDue(): Promise<void> {
     const handle = (await context.cookies(app.url)).find((cookie) => cookie.name === "clavia_session")?.value;
     if (handle === undefined) {
       throw new Error("No session cookie in the browser.");
     }
-    const keys = await sealing.SessionKeys.from(sessionKey);
-    const key = await handles.handleDigest(handle);
-    const store = redisSessionStore(redis);
-    const sealed = await store.read(key);
-    const session = sealed === null ? null : await sealing.openSession(keys, key, sealed);
-    if (session === null) {
-      throw new Error("No session in Redis.");
-    }
-    const due = { ...session, tokens: { ...session.tokens, accessTokenExpiresAt: Date.now() - 1000 } };
-    await store.save(key, await sealing.sealSession(keys, key, due), 3600);
+    await expireAccessToken({ sessions: redisSessionStore(redis), sessionKey, handle });
   }
 
   /** The fingerprints the twenty server components of /tokens show, in the browser that signed in. */
