@@ -19,12 +19,19 @@ of clavia at the release under test, here beside this repository:
 
 ```bash
 git clone --branch v0.6.1 --depth 1 https://github.com/clavia-auth/clavia.git
+export CLAVIA_E2E_COMPOSE_OVERRIDE="$PWD/test/e2e/compose.override.yaml"
 CLAVIA_E2E_IMAGE=ghcr.io/clavia-auth/clavia:0.6.1 clavia/test/e2e/up.sh
 docker run -d --rm --name clavia-js-next-e2e-redis -p 16379:6379 redis:7-alpine
 npm run build && npx next build examples/app && npx playwright install chromium
 CLAVIA_E2E_REDIS_URL=redis://127.0.0.1:16379/15 npm run e2e
 docker stop clavia-js-next-e2e-redis && clavia/test/e2e/down.sh
 ```
+
+`CLAVIA_E2E_COMPOSE_OVERRIDE` merges `compose.override.yaml` into the stack (`up.sh` and `down.sh` both read it):
+to Clavia's containers, `app.clavia.test` is then this machine. The back-channel logout test registers
+`https://app.clavia.test:<port>/auth/backchannel-logout` and opens an https door on that port, with the stack's own
+certificate, passing Clavia's logout token on to the example: Clavia posts logout tokens over https only. The
+step-up test sets the Management API's `mfa_policy`, and puts it back.
 
 The sign-in test needs the package and the example built (the example imports the package by its name, as an
 application does),

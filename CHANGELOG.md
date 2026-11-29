@@ -7,6 +7,23 @@ All notable changes to `@clavia-auth/next` are written here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `@clavia-auth/core` `^0.3.0` (was `^0.2.1`). Core now requires a replay cache, where back-channel
+  logout tokens are remembered so each is accepted once: `createClavia` takes a `replayCache`. Without one it keeps
+  them in memory, for development only, which is refused when `NODE_ENV` is `production`: pass
+  `replayCache: redisReplayCache(redis)` from `@clavia-auth/core/redis` there.
+
+### Added
+
+- Back-channel logout: `routes()` serves `POST /auth/backchannel-logout`, where Clavia posts a logout token when a
+  person's session ends there (an operator, a deactivation, a directory), and their sessions end in the
+  application. Register `{CLAVIA_APP_URL}/auth/backchannel-logout` as the client's back-channel logout URI.
+- `clavia.fetch(input, init)`: calls an API with the session's access token, refreshed first when due, with a DPoP
+  proof when `dpop` is on. Without a session, it sends the person to sign in. When the API asks for a stronger
+  sign-in (RFC 9470), it sends them through a step-up and back to the page they were on.
+- `StepUpRequired` and `isStepUpRequired`, re-exported from `@clavia-auth/core`.
+
 ## [0.1.0] - 2026-11-29
 
 The first release: sign-in for a Next.js App Router application, with the session on the server and tokens that
