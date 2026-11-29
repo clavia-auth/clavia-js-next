@@ -17,6 +17,14 @@ const redis = new Redis(process.env.REDIS_URL ?? "redis://127.0.0.1:6379", { laz
  */
 const offset = Number(process.env.CLAVIA_EXAMPLE_CLOCK_OFFSET ?? "0") * 1000;
 
+/**
+ * How this application's server reaches the issuer and its APIs: the Fetch API, or for Clavia's end-to-end stack
+ * only, the connection `issuerFetch` makes.
+ */
+export const serverFetch: typeof fetch = process.env.CLAVIA_EXAMPLE_CONNECT_TO
+  ? issuerFetch(process.env.CLAVIA_EXAMPLE_CONNECT_TO)
+  : (input, init) => fetch(input, init);
+
 export const clavia = createClavia({
   sessions: redisSessionStore(redis),
   attempts: redisAttemptStore(redis),
@@ -25,8 +33,11 @@ export const clavia = createClavia({
   // The one API the session's access token is for, and what to ask of it (the step-up test sets both).
   ...(process.env.CLAVIA_AUDIENCE ? { audience: process.env.CLAVIA_AUDIENCE } : {}),
   ...(process.env.CLAVIA_SCOPES ? { scopes: process.env.CLAVIA_SCOPES.split(" ") } : {}),
+  // DPoP (RFC 9449), for a client registered with `dpop_bound_access_tokens`: each session's tokens are bound to
+  // a key of its own, and every call with them carries a proof.
+  ...(process.env.CLAVIA_DPOP === "1" ? { dpop: true } : {}),
   ...(offset === 0 ? {} : { clock: { now: () => Date.now() + offset } }),
-  ...(process.env.CLAVIA_EXAMPLE_CONNECT_TO ? { fetch: issuerFetch(process.env.CLAVIA_EXAMPLE_CONNECT_TO) } : {}),
+  fetch: serverFetch,
 });
 
 /**

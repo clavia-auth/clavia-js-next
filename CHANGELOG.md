@@ -23,6 +23,8 @@ All notable changes to `@clavia-auth/next` are written here. The format follows
   proof when `dpop` is on. Without a session, it sends the person to sign in. When the API asks for a stronger
   sign-in (RFC 9470), it sends them through a step-up and back to the page they were on.
 - `StepUpRequired` and `isStepUpRequired`, re-exported from `@clavia-auth/core`.
+- DPoP: `dpop: true` binds each session's tokens to a key of its own (RFC 9449), for a client registered with
+  `dpop_bound_access_tokens`: sign-in, refresh, userinfo and `clavia.fetch()` carry a proof made with it.
 
 ## [0.1.0] - 2026-11-29
 
