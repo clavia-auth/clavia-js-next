@@ -54,6 +54,7 @@ const answer = await clavia.fetch("https://reports.example.com/api/reports"); //
 - **Sessions ended at Clavia end here too**: when an operator, a deactivation or a directory ends a person's session at Clavia, it posts a logout token to the back-channel logout URI, server to server, and their sessions end in the application (Back-Channel Logout 1.0). The proxy never redirects that route.
 - **Step-up**: when an API answers that it needs a stronger sign-in (RFC 9470), `clavia.fetch()` sends the person to sign in again at the level the API names, and back to the page they were on, which the proxy tells it.
 - **Refresh** happens on the server, under the session's lock, across processes: twenty server components rendering at once make one refresh. No cookie changes, so a server component, which cannot set one, can refresh.
+- **DPoP** (RFC 9449): with `dpop: true`, for a client registered at Clavia with `dpop_bound_access_tokens`, each session gets a key of its own, made at sign-in and kept with the session, and every token request, userinfo call and `clavia.fetch()` carries a proof made with it. The access token is bound to that key: stolen, it is of no use. A nonce the issuer or an API asks for is sent from then on.
 - **Sign-out** is a `POST` from a form of your own pages: `<form method="post" action="/auth/sign-out"><button>Sign out</button></form>`. It ends the session at Clavia too.
 
 `examples/app` is a complete application, tested against Clavia with a real browser.
