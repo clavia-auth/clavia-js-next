@@ -45,7 +45,10 @@ function clock(start = Date.now()) {
 const API = "https://reports.example.test";
 let api: (request: Request) => Response = () => new Response("no API in this test", { status: 500 });
 
-async function setUp(accessTokenLifetime = 300, { dpop = false }: { dpop?: boolean } = {}) {
+async function setUp(
+  accessTokenLifetime = 300,
+  { dpop = false, basePath }: { dpop?: boolean; basePath?: string } = {},
+) {
   const time = clock();
   const provider = await fakeProvider({
     clock: time,
@@ -56,6 +59,7 @@ async function setUp(accessTokenLifetime = 300, { dpop = false }: { dpop?: boole
   });
   const clavia = createClavia({
     dpop,
+    ...(basePath === undefined ? {} : { basePath }),
     issuer: provider.issuer,
     clientId: provider.clientId,
     clientSecret: provider.clientSecret,
@@ -544,5 +548,179 @@ describe("DPoP", () => {
 
     expect(done.status).toBeGreaterThanOrEqual(400);
     expect(await clavia.session()).toBeNull();
+  });
+});
+
+describe("under a basePath", () => {
+  const BASE = "/dashboard";
+  /** What Next hands a route handler: the URL without the basePath. */
+  const asNextGivesIt = (url: string | URL): string => String(url).replace(`${APP}${BASE}`, APP);
+
+  async function signInUnder(clavia: NextClavia, provider: FakeProvider, query = "?return_to=/dashboard/reports") {
+    const { GET } = clavia.routes();
+    const started = await GET(new Request(`${APP}/auth/sign-in${query}`));
+    keep(started);
+    const callback = await provider.authorize(started.headers.get("Location") ?? "");
+    const done = await GET(new Request(asNextGivesIt(callback), { headers: { Cookie: cookieHeader() } }));
+    keep(done);
+
+    return { started, callback, done };
+  }
+
+  it("gives the core its routes and the signed-out page under the basePath", () => {
+    const options = coreOptions(
+      { basePath: BASE },
+      {
+        CLAVIA_ISSUER: "https://auth.example.test",
+        CLAVIA_CLIENT_ID: "app",
+        CLAVIA_CLIENT_SECRET: "s",
+        CLAVIA_APP_URL: APP,
+        CLAVIA_SESSION_KEY: KEY,
+      },
+    );
+
+    expect(options.routes?.base).toBe("/dashboard/auth");
+    expect(options.signedOutPath).toBe("/dashboard");
+    expect(options).not.toHaveProperty("basePath");
+    const given = coreOptions(
+      { basePath: BASE, routes: { base: "/login/" }, signedOutPath: "/signed-out" },
+      {
+        CLAVIA_ISSUER: "https://auth.example.test",
+        CLAVIA_CLIENT_ID: "app",
+        CLAVIA_CLIENT_SECRET: "s",
+        CLAVIA_APP_URL: APP,
+        CLAVIA_SESSION_KEY: KEY,
+      },
+    );
+    expect(given.routes?.base).toBe("/dashboard/login");
+    expect(given.signedOutPath).toBe("/dashboard/signed-out");
+  });
+
+  it.each(["dashboard", "/dashboard/", "/", "//dashboard", "/dash board", "/dashboard?x=1"])(
+    "refuses a basePath of %j",
+    (basePath) => {
+      expect(() =>
+        coreOptions(
+          { basePath },
+          {
+            CLAVIA_ISSUER: "https://auth.example.test",
+            CLAVIA_CLIENT_ID: "app",
+            CLAVIA_CLIENT_SECRET: "s",
+            CLAVIA_APP_URL: APP,
+            CLAVIA_SESSION_KEY: KEY,
+          },
+        ),
+      ).toThrow(/basePath/);
+    },
+  );
+
+  it("signs in through routes Next hands without the basePath, and comes back under it", async () => {
+    const { clavia, provider } = await setUp(300, { basePath: BASE });
+
+    const { callback, done } = await signInUnder(clavia, provider);
+
+    expect(new URL(callback).pathname).toBe("/dashboard/auth/callback");
+    expect(done.status).toBe(303);
+    expect(done.headers.get("Location")).toBe(`${APP}/dashboard/reports`);
+    expect(await clavia.session()).toMatchObject({ person: { sub: "usr_1" } });
+  });
+
+  it("takes a route's URL with the basePath as well", async () => {
+    const { clavia } = await setUp(300, { basePath: BASE });
+
+    const started = await clavia
+      .routes()
+      .GET(new Request(`${APP}/dashboard/auth/sign-in?return_to=/dashboard/reports`));
+
+    expect(started.status).toBe(303);
+  });
+
+  it("comes back to the application's first page when the sign-in names none, not to the host's root", async () => {
+    const { clavia, provider } = await setUp(300, { basePath: BASE });
+
+    const { done } = await signInUnder(clavia, provider, "");
+
+    expect(done.headers.get("Location")).toBe(`${APP}/dashboard`);
+  });
+
+  it("requireSession() sends to sign in with a path Next prefixes, coming back under the basePath", async () => {
+    const { clavia } = await setUp(300, { basePath: BASE });
+    browser.headers.set(RETURN_TO_HEADER, "/reports?year=2026");
+
+    await expect(clavia.requireSession()).rejects.toMatchObject({
+      location: "/auth/sign-in?return_to=%2Fdashboard%2Freports%3Fyear%3D2026",
+    });
+  });
+
+  it("sends the person through a step-up and back under the basePath", async () => {
+    const { clavia, provider } = await setUp(300, { basePath: BASE });
+    await signInUnder(clavia, provider);
+    browser.headers.set(RETURN_TO_HEADER, "/reports");
+    api = () =>
+      new Response(null, {
+        status: 401,
+        headers: { "WWW-Authenticate": 'Bearer error="insufficient_user_authentication", acr_values="mfa"' },
+      });
+
+    const refusal: unknown = await clavia.fetch(`${API}/api/reports`).catch((error: unknown) => error);
+
+    const location = new URL((refusal as { location: string }).location, APP);
+    expect(location.pathname).toBe("/auth/sign-in");
+    expect(location.searchParams.get("return_to")).toBe("/dashboard/reports");
+  });
+
+  it("signs out to the signed-out page under the basePath", async () => {
+    const { clavia, provider } = await setUp(300, { basePath: BASE });
+    await signInUnder(clavia, provider);
+
+    const out = await clavia
+      .routes()
+      .POST(new Request(`${APP}/auth/sign-out`, { method: "POST", headers: { Cookie: cookieHeader(), Origin: APP } }));
+    keep(out);
+
+    expect(out.status).toBe(303);
+    expect(new URL(out.headers.get("Location") ?? "").searchParams.get("post_logout_redirect_uri")).toBe(
+      `${APP}/dashboard`,
+    );
+    expect(await clavia.session()).toBeNull();
+  });
+
+  it("serves back-channel logout, its form body carried through", async () => {
+    const { clavia, provider } = await setUp(300, { basePath: BASE });
+    await signInUnder(clavia, provider);
+
+    const answer = await clavia.routes().POST(
+      new Request(`${APP}/auth/backchannel-logout`, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ logout_token: await provider.logoutToken() }),
+      }),
+    );
+
+    expect(answer.status).toBe(200);
+    expect(await clavia.session()).toBeNull();
+  });
+
+  describe("proxy()", () => {
+    async function proxied(path: string) {
+      const { clavia } = await setUp(300, { basePath: BASE });
+
+      return clavia.proxy({ public: [/^\/$/] })(new NextRequest(`${APP}${path}`, { nextConfig: { basePath: BASE } }));
+    }
+
+    it("sends a browser without a session cookie to sign in under the basePath, and back", async () => {
+      const response = await proxied("/dashboard/reports?year=2026");
+
+      expect(response.status).toBe(303);
+      expect(response.headers.get("Location")).toBe(
+        `${APP}/dashboard/auth/sign-in?return_to=%2Fdashboard%2Freports%3Fyear%3D2026`,
+      );
+    });
+
+    it.each(["/dashboard/auth/callback?code=x", "/dashboard"])("lets through %s", async (path) => {
+      const response = await proxied(path);
+
+      expect(response.headers.get("Location")).toBeNull();
+    });
   });
 });

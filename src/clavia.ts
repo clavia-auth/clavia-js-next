@@ -10,7 +10,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { type NextRequest, NextResponse } from "next/server";
 
-import { type ClaviaNextOptions, coreOptions } from "./options.js";
+import { basePathOf, type ClaviaNextOptions, coreOptions, underBasePath } from "./options.js";
 
 /** The request header `proxy()` passes the requested path in, for `requireSession()` to return to. */
 export const RETURN_TO_HEADER = "x-clavia-return-to";
@@ -155,6 +155,8 @@ export interface NextClavia {
  * `@clavia-auth/core`. Sessions are kept on the server, the browser holds an opaque handle in an `HttpOnly`
  * cookie, and no token ever reaches it.
  *
+ * Under `next.config`'s `basePath`, pass the same `basePath` (`/dashboard`): paths given stay written without it.
+ *
  * Options left out come from the environment (`CLAVIA_ISSUER`, `CLAVIA_CLIENT_ID`, `CLAVIA_CLIENT_SECRET`,
  * `CLAVIA_APP_URL`, `CLAVIA_SESSION_KEY`). They are read, and checked, at the first use, not when the module
  * loads, so `next build` needs none of them.
@@ -176,15 +178,41 @@ export interface NextClavia {
  */
 export function createClavia(options: ClaviaNextOptions = {}): NextClavia {
   let made: CoreClavia | null = null;
+  // The routes' base and the basePath, as the application's pages write paths (without the basePath).
   let base = "/auth";
+  let basePath = "";
   const core = (): CoreClavia => {
     if (made === null) {
-      const settled = coreOptions(options);
-      made = createCoreClavia(settled);
-      base = (settled.routes?.base ?? "/auth").replace(/\/+$/, "");
+      basePath = basePathOf(options);
+      made = createCoreClavia(coreOptions(options));
+      base = (options.routes?.base ?? "/auth").replace(/\/+$/, "");
     }
 
     return made;
+  };
+
+  /**
+   * The request a route handler was given, as the core reads it: under the basePath. Next hands a route handler its
+   * URL without the basePath, while the core's routes, and the addresses it sends the browser to, carry it. A sign-in
+   * with no `return_to` comes back to the application's first page, not to the root of the host.
+   */
+  const routed = async (request: Request): Promise<Request> => {
+    if (basePath === "") {
+      return request;
+    }
+    const url = new URL(request.url);
+    if (url.pathname !== basePath && !url.pathname.startsWith(`${basePath}/`)) {
+      url.pathname = `${basePath}${url.pathname}`;
+    }
+    if (url.pathname === `${basePath}${base}/sign-in` && !url.searchParams.has("return_to")) {
+      url.searchParams.set("return_to", basePath);
+    }
+    if (url.href === request.url) {
+      return request;
+    }
+    const body = request.method === "GET" || request.method === "HEAD" ? null : await request.arrayBuffer();
+
+    return new Request(url, { method: request.method, headers: request.headers, body, signal: request.signal });
   };
 
   /** The request a server component stands for, as the core reads it: its cookies alone. */
@@ -201,13 +229,18 @@ export function createClavia(options: ClaviaNextOptions = {}): NextClavia {
 
   const session = async (): Promise<CurrentSession | null> => core().session(await current());
 
-  /** Where to come back to after signing in: the path given, the path the proxy saw, or `/`. */
+  /**
+   * Where to come back to after signing in, as the browser sees it (under the basePath): the path given, the path
+   * the proxy saw, or `/`, each written as the application's pages write paths.
+   */
   const comeBackTo = async (given: string | undefined): Promise<string | null> => {
     const returnTo = given ?? (await headers()).get(RETURN_TO_HEADER) ?? "/";
 
-    return isLocalPath(returnTo) ? returnTo : null;
+    return isLocalPath(returnTo) ? underBasePath(basePath, returnTo) : null;
   };
 
+  // Next's redirect() adds the basePath to the path it is given, so the sign-in route goes without it; the
+  // `return_to` the core reads carries it.
   const signIn = async (given: string | undefined): Promise<never> => {
     const returnTo = await comeBackTo(given);
     const path = `${base}/sign-in`;
@@ -217,8 +250,8 @@ export function createClavia(options: ClaviaNextOptions = {}): NextClavia {
 
   return {
     routes: () => ({
-      GET: (request) => core().handle(request),
-      POST: (request) => core().handle(request),
+      GET: async (request) => core().handle(await routed(request)),
+      POST: async (request) => core().handle(await routed(request)),
     }),
     session,
     async requireSession(required = {}) {
@@ -237,8 +270,8 @@ export function createClavia(options: ClaviaNextOptions = {}): NextClavia {
         }
         const returnTo = await comeBackTo(options.returnTo);
 
-        // Back to the page after the step-up; without a local path to return to, to `/`.
-        return redirect(error.signInPath(returnTo ?? "/", base));
+        // Back to the page after the step-up; without a local path to return to, to the first page.
+        return redirect(error.signInPath(returnTo ?? underBasePath(basePath, "/"), base));
       }
 
       return answer ?? signIn(options.returnTo);
@@ -249,6 +282,7 @@ export function createClavia(options: ClaviaNextOptions = {}): NextClavia {
       return (request) => {
         const clavia = core();
         const url = request.nextUrl;
+        // Without the basePath, as Next gives it to a proxy.
         const path = url.pathname;
         const returnTo = path + url.search;
         if (path === base || path.startsWith(`${base}/`) || isPublic(path, patterns)) {
@@ -260,9 +294,10 @@ export function createClavia(options: ClaviaNextOptions = {}): NextClavia {
 
           return NextResponse.next({ request: { headers: forwarded } });
         }
-        const signIn = new URL(`${base}/sign-in`, url.href);
+        // An absolute URL, to which Next adds nothing: the basePath is written in.
+        const signIn = new URL(`${basePath}${base}/sign-in`, url.href);
         if (isLocalPath(returnTo)) {
-          signIn.searchParams.set("return_to", returnTo);
+          signIn.searchParams.set("return_to", underBasePath(basePath, returnTo));
         }
 
         return NextResponse.redirect(signIn, 303);
