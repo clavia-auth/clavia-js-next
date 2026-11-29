@@ -7,6 +7,11 @@ All notable changes to `@clavia-auth/next` are written here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- `@clavia-auth/core` 0.4 is accepted too (`^0.3.0 || ^0.4.0`): its changes are in `@clavia-auth/core/api` and
+  `@clavia-auth/core/testing`, and this package works the same on it.
+
 ## [0.2.0] - 2026-11-29
 
 Sessions ended at Clavia end in the application too, an API asking for a stronger sign-in sends the person
