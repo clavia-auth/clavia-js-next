@@ -7,6 +7,24 @@ All notable changes to `@clavia-auth/next` are written here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-01
+
+A page that knows which address the person will use can say so, and Clavia's sign-in page opens with it filled in.
+`@clavia-auth/core` 0.7 is accepted too. Tested against Clavia 0.6.1 and `edge`, on core 0.7.
+
+### Added
+
+- **`requireSession({ loginHint })`** (#29): the sign-in path `requireSession()` and `fetch()` redirect to carries
+  `login_hint`, as `GET /auth/sign-in?login_hint=…` already did through `routes()` (OpenID Connect Core §3.1.2.1).
+  The value is passed on as given: the core keeps an address of at most 254 characters and drops anything else, and
+  the sign-in goes on either way. A step-up carries no hint. The hint reaches the issuer with core 0.7 and Clavia's
+  release after 0.6.1 (clavia-auth/clavia#298); with core 0.6, or Clavia 0.6.1, it is ignored.
+
+### Changed
+
+- `@clavia-auth/core` 0.7 is accepted (`^0.3.0 || ^0.4.0 || ^0.5.0 || ^0.6.0 || ^0.7.0`). It passes `login_hint` on,
+  and fetches the keys that check a back-channel logout token again once they are an hour old. Nothing to change.
+
 ## [0.5.0] - 2026-11-30
 
 `@clavia-auth/core` 0.6 is accepted too. It checks a back-channel logout token without calling the issuer, and holds
@@ -90,7 +108,8 @@ processes on one Redis.
 - `proxy()`, for `proxy.ts`: a browser without a session cookie is sent to sign in, and back to the page it asked
   for.
 
-[Unreleased]: https://github.com/clavia-auth/clavia-js-next/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/clavia-auth/clavia-js-next/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/clavia-auth/clavia-js-next/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/clavia-auth/clavia-js-next/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/clavia-auth/clavia-js-next/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/clavia-auth/clavia-js-next/compare/v0.2.0...v0.3.0
