@@ -285,6 +285,15 @@ describe("fetch()", () => {
     });
   });
 
+  it("sends a person without a session to sign in with the address the page knows", async () => {
+    const { clavia } = await setUp();
+    browser.headers.set(RETURN_TO_HEADER, "/reports");
+
+    await expect(clavia.fetch(`${API}/api/reports`, {}, { loginHint: "ada@example.test" })).rejects.toMatchObject({
+      location: "/auth/sign-in?return_to=%2Freports&login_hint=ada%40example.test",
+    });
+  });
+
   it("sends the person through a step-up when the API asks for a stronger sign-in, and back to the page", async () => {
     const { clavia, provider } = await setUp();
     await signIn(clavia, provider);
@@ -298,7 +307,10 @@ describe("fetch()", () => {
         },
       });
 
-    const refusal: unknown = await clavia.fetch(`${API}/api/reports`).catch((error: unknown) => error);
+    // A step-up carries no hint: the person is signed in, and the issuer knows who they are.
+    const refusal: unknown = await clavia
+      .fetch(`${API}/api/reports`, {}, { loginHint: "ada@example.test" })
+      .catch((error: unknown) => error);
 
     const location = new URL((refusal as { location: string }).location, APP);
     expect(location.pathname).toBe("/auth/sign-in");
@@ -379,6 +391,28 @@ describe("in a server component", () => {
     ["no path, and no proxy", {}, "/auth/sign-in?return_to=%2F"],
     ["a path that is not local", { returnTo: "//evil.example" }, "/auth/sign-in"],
   ])("requireSession() comes back to %s", async (_, options, location) => {
+    const { clavia } = await setUp();
+
+    await expect(clavia.requireSession(options)).rejects.toMatchObject({ location });
+  });
+
+  it.each([
+    [
+      "the address the page knows",
+      { returnTo: "/billing", loginHint: "ada@example.test" },
+      "/auth/sign-in?return_to=%2Fbilling&login_hint=ada%40example.test",
+    ],
+    [
+      "a hint with no path to come back to",
+      { returnTo: "//evil.example", loginHint: "ada@example.test" },
+      "/auth/sign-in?login_hint=ada%40example.test",
+    ],
+    [
+      "what the core will drop, as it was given",
+      { loginHint: "not an address" },
+      "/auth/sign-in?return_to=%2F&login_hint=not%20an%20address",
+    ],
+  ])("requireSession() asks the sign-in page to open with %s", async (_, options, location) => {
     const { clavia } = await setUp();
 
     await expect(clavia.requireSession(options)).rejects.toMatchObject({ location });
