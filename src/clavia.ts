@@ -37,6 +37,13 @@ export interface RequireSessionOptions {
    * `/` without a proxy.
    */
   readonly returnTo?: string;
+  /**
+   * The address the person will sign in with, so Clavia's page opens with its field filled in (`login_hint`,
+   * OpenID Connect Core §3.1.2.1). A hint and nothing else: `@clavia-auth/core` passes on an address of at most
+   * 254 characters and drops anything else, the issuer decides what to do with it, and no sign-in is ever
+   * refused over one. A step-up carries none: the person is already signed in.
+   */
+  readonly loginHint?: string;
 }
 
 /** Clavia for a Next.js App Router application. */
@@ -77,11 +84,24 @@ export interface NextClavia {
    * The session, or a redirect to sign in that comes back here: what a page only signed-in people see starts
    * with.
    *
+   * A page that knows which address the person will use says so with `loginHint`, and Clavia's page opens with
+   * its field filled in (OpenID Connect Core §3.1.2.1).
+   *
    * @example
    * ```tsx
    * export default async function Reports() {
    *   const { person } = await clavia.requireSession();
    *   return <h1>Reports for {person.name}</h1>;
+   * }
+   * ```
+   *
+   * @example
+   * ```tsx
+   * // An invitation names the address it was mailed to: the person signs in without typing it again.
+   * export default async function Invitation({ searchParams }: { searchParams: Promise<{ email?: string }> }) {
+   *   const { email } = await searchParams;
+   *   await clavia.requireSession({ loginHint: email });
+   *   redirect("/reports");
    * }
    * ```
    */
@@ -241,11 +261,16 @@ export function createClavia(options: ClaviaNextOptions = {}): NextClavia {
 
   // Next's redirect() adds the basePath to the path it is given, so the sign-in route goes without it; the
   // `return_to` the core reads carries it.
-  const signIn = async (given: string | undefined): Promise<never> => {
-    const returnTo = await comeBackTo(given);
+  const signIn = async (options: RequireSessionOptions): Promise<never> => {
+    const returnTo = await comeBackTo(options.returnTo);
+    const asked = [
+      ...(returnTo === null ? [] : [`return_to=${encodeURIComponent(returnTo)}`]),
+      // Passed on as it was given: the core keeps a usable hint and drops the rest (§5.1).
+      ...(options.loginHint === undefined ? [] : [`login_hint=${encodeURIComponent(options.loginHint)}`]),
+    ];
     const path = `${base}/sign-in`;
 
-    return redirect(returnTo === null ? path : `${path}?return_to=${encodeURIComponent(returnTo)}`);
+    return redirect(asked.length === 0 ? path : `${path}?${asked.join("&")}`);
   };
 
   return {
@@ -257,7 +282,7 @@ export function createClavia(options: ClaviaNextOptions = {}): NextClavia {
     async requireSession(required = {}) {
       const found = await session();
 
-      return found ?? signIn(required.returnTo);
+      return found ?? signIn(required);
     },
     accessToken: async () => core().accessToken(await current()),
     async fetch(input, init, options = {}) {
@@ -274,7 +299,7 @@ export function createClavia(options: ClaviaNextOptions = {}): NextClavia {
         return redirect(error.signInPath(returnTo ?? underBasePath(basePath, "/"), base));
       }
 
-      return answer ?? signIn(options.returnTo);
+      return answer ?? signIn(options);
     },
     proxy(proxied = {}) {
       const patterns = proxied.public ?? [];
