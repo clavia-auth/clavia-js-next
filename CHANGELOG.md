@@ -7,6 +7,16 @@ All notable changes to `@clavia-auth/next` are written here. The format follows
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-06
+
+`@clavia-auth/core` 0.8 is accepted too. Tested against Clavia 0.7.0 (was 0.6.1) and `edge`, on core 0.8.
+
+### Changed
+
+- `@clavia-auth/core` 0.8 is accepted (`^0.3.0 || ^0.4.0 || ^0.5.0 || ^0.6.0 || ^0.7.0 || ^0.8.0`). Its Management
+  client follows Clavia 0.7.0, and its API check accepts `Ed25519` DPoP proofs; nothing here changes, and nothing to
+  do.
+
 ## [0.6.0] - 2026-12-01
 
 A page that knows which address the person will use can say so, and Clavia's sign-in page opens with it filled in.
@@ -108,7 +118,8 @@ processes on one Redis.
 - `proxy()`, for `proxy.ts`: a browser without a session cookie is sent to sign in, and back to the page it asked
   for.
 
-[Unreleased]: https://github.com/clavia-auth/clavia-js-next/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/clavia-auth/clavia-js-next/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/clavia-auth/clavia-js-next/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/clavia-auth/clavia-js-next/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/clavia-auth/clavia-js-next/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/clavia-auth/clavia-js-next/compare/v0.3.0...v0.4.0
