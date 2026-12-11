@@ -7,7 +7,10 @@ All notable changes to `@clavia-auth/next` are written here. The format follows
 
 ## [Unreleased]
 
-Requires `@clavia-auth/core` 0.9 (was 0.3 to 0.8): `idToken()` is built on it.
+## [0.7.0] - 2026-12-11
+
+The session's ID token, from the server: `clavia.idToken()` (clavia-auth/clavia#333). Requires `@clavia-auth/core`
+0.9 (`^0.9.0`; was 0.3 to 0.8), on which it is built. Tested against Clavia 0.7.0 and `edge`, on core 0.9.
 
 ### Added
 
@@ -137,7 +140,8 @@ processes on one Redis.
 - `proxy()`, for `proxy.ts`: a browser without a session cookie is sent to sign in, and back to the page it asked
   for.
 
-[Unreleased]: https://github.com/clavia-auth/clavia-js-next/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/clavia-auth/clavia-js-next/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/clavia-auth/clavia-js-next/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/clavia-auth/clavia-js-next/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/clavia-auth/clavia-js-next/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/clavia-auth/clavia-js-next/compare/v0.4.0...v0.5.0
