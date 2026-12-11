@@ -10,7 +10,7 @@ This repository is the Clavia SDK for Next.js App Router applications: the npm p
 
 **Status: slices 3 and 4.** The SDKs are designed in clavia#224 (`docs/design/sdks.md` in clavia). Sign-in is here
 (slice 3): `createClavia`, `routes()`, `session()`, `requireSession()`, `accessToken()` and `proxy()`; and slice 4:
-back-channel logout through `routes()`, and `fetch()` with step-up. On `@clavia-auth/core` 0.3. DPoP follows in its
+back-channel logout through `routes()`, and `fetch()` with step-up; then `idToken()` (clavia#333). On `@clavia-auth/core` 0.3. DPoP follows in its
 own slice.
 
 ## Working agreements
