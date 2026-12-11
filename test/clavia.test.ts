@@ -1,4 +1,4 @@
-import { memoryAttemptStore, memoryReplayCache, memorySessionStore } from "@clavia-auth/core";
+import { memoryAttemptStore, memoryReplayCache, memorySessionStore, type SignInRefused } from "@clavia-auth/core";
 import { fakeProvider, type FakeProvider } from "@clavia-auth/core/testing";
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -47,7 +47,11 @@ let api: (request: Request) => Response = () => new Response("no API in this tes
 
 async function setUp(
   accessTokenLifetime = 300,
-  { dpop = false, basePath }: { dpop?: boolean; basePath?: string } = {},
+  {
+    dpop = false,
+    basePath,
+    onRefreshRefused,
+  }: { dpop?: boolean; basePath?: string; onRefreshRefused?: (error: SignInRefused) => void } = {},
 ) {
   const time = clock();
   const provider = await fakeProvider({
@@ -60,6 +64,7 @@ async function setUp(
   const clavia = createClavia({
     dpop,
     ...(basePath === undefined ? {} : { basePath }),
+    ...(onRefreshRefused === undefined ? {} : { onRefreshRefused }),
     issuer: provider.issuer,
     clientId: provider.clientId,
     clientSecret: provider.clientSecret,
@@ -102,6 +107,11 @@ function keep(response: Response): void {
       browser.cookies.set(name, value);
     }
   }
+}
+
+/** The claims of a compact JWT, unchecked: the core has checked it. */
+function decodeJwt(jwt: string): Record<string, unknown> {
+  return JSON.parse(Buffer.from(jwt.split(".")[1] ?? "", "base64url").toString("utf8")) as Record<string, unknown>;
 }
 
 function cookieHeader(): string {
@@ -368,6 +378,53 @@ describe("in a server component", () => {
     expect(tokens[0]).not.toBe(before);
     // The mocked cookie store cannot be written to, as in a server component: nothing tried to.
     expect(browser.cookies).toEqual(cookiesBefore);
+  });
+
+  it("idToken() is the session's ID token, as Clavia signed it, and refreshes nothing", async () => {
+    const { clavia, provider, time } = await setUp(300);
+    await signIn(clavia, provider);
+    time.advance(600_000);
+
+    const idToken = await clavia.idToken();
+
+    expect(decodeJwt(idToken ?? "")).toMatchObject({ iss: provider.issuer, sub: "usr_1", aud: provider.clientId });
+    expect(provider.refreshes).toBe(0);
+  });
+
+  it("idToken() is null without a session", async () => {
+    const { clavia } = await setUp();
+
+    expect(await clavia.idToken()).toBeNull();
+  });
+
+  it("idToken() keeps the ID token a refresh returned", async () => {
+    const { clavia, provider, time } = await setUp(300);
+    await signIn(clavia, provider);
+    const before = await clavia.idToken();
+    time.advance(300_000);
+
+    await clavia.accessToken();
+    const after = await clavia.idToken();
+
+    expect(provider.refreshes).toBe(1);
+    expect(after).not.toBeNull();
+    expect(after).not.toBe(before);
+    expect(decodeJwt(after ?? "").sub).toBe("usr_1");
+  });
+
+  it("ends the session when a refresh returns an ID token that fails OpenID Connect Core §12.2", async () => {
+    const refused: SignInRefused[] = [];
+    const { clavia, provider, time } = await setUp(300, { onRefreshRefused: (error) => refused.push(error) });
+    await signIn(clavia, provider);
+    time.advance(300_000);
+    provider.next.idToken = { claims: { sub: "usr_someone_else" } };
+
+    expect(await clavia.accessToken()).toBeNull();
+    expect(await clavia.idToken()).toBeNull();
+    expect(await clavia.session()).toBeNull();
+    expect(refused.map(({ reason, code }) => ({ reason, code }))).toEqual([
+      { reason: "provider_error", code: "id_token_sub" },
+    ]);
   });
 
   it("requireSession() returns the session when there is one", async () => {

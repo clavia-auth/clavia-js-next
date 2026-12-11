@@ -125,6 +125,37 @@ export interface NextClavia {
   accessToken(): Promise<string | null>;
 
   /**
+   * The session's ID token, compact, as Clavia returned it at sign-in or at the last refresh that brought one, or
+   * `null` without a session. It reads the session as `session()` does and refreshes nothing: an ID token past its
+   * `exp` is still returned, since it still records the sign-in (OpenID Connect Core §2). Server-side only, like
+   * `accessToken()`: this module imports `server-only`, so a client component cannot import it.
+   *
+   * An ID token proves the sign-in to this application (its `aud` is the client) and is not a credential for an
+   * API: call an API with `accessToken()` or `fetch()`. It is for showing a person their own sign-in, or for an
+   * `id_token_hint` (OpenID Connect Core §3.1.2.1).
+   *
+   * A refresh that returns an ID token is held to OpenID Connect Core §12.2 by `@clavia-auth/core`: one that passes
+   * replaces the session's, one that fails ends the session (`onRefreshRefused` is told), and a refresh that returns
+   * none keeps the one the session has.
+   *
+   * @example
+   * ```tsx
+   * import { decodeJwt } from "jose";
+   *
+   * export default async function MySession() {
+   *   const idToken = await clavia.idToken();
+   *   if (idToken === null) {
+   *     redirect("/auth/sign-in");
+   *   }
+   *   // Who signed in, and when: claims the core has already checked. Never render the token itself.
+   *   const { sub, auth_time } = decodeJwt(idToken);
+   *   return <p>{sub} signed in at {new Date(Number(auth_time) * 1000).toLocaleString()}</p>;
+   * }
+   * ```
+   */
+  idToken(): Promise<string | null>;
+
+  /**
    * Calls an API with the session's access token: `fetch(input, init)`, with `Authorization` added, the token
    * refreshed first when due, and a DPoP proof when `dpop` is on. Server-side only; the token never reaches the
    * browser, and no redirect is followed.
@@ -285,6 +316,7 @@ export function createClavia(options: ClaviaNextOptions = {}): NextClavia {
       return found ?? signIn(required);
     },
     accessToken: async () => core().accessToken(await current()),
+    idToken: async () => core().idToken(await current()),
     async fetch(input, init, options = {}) {
       let answer: Response | null;
       try {
