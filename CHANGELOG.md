@@ -7,6 +7,8 @@ All notable changes to `@clavia-auth/next` are written here. The format follows
 
 ## [Unreleased]
 
+Requires `@clavia-auth/core` 0.9 (was 0.3 to 0.8): `idToken()` is built on it.
+
 ### Added
 
 - **`clavia.idToken()`** (#34): the session's compact ID token, or `null` without a session, in a server component,
@@ -21,6 +23,8 @@ All notable changes to `@clavia-auth/next` are written here. The format follows
 - **A refreshed ID token that fails OpenID Connect Core §12.2's checks ends the session** (`accessToken()` and
   `idToken()` return `null`), from `@clavia-auth/core`; it used to throw and keep it. Clavia returns no ID token at a
   refresh: nothing changes against it.
+- **`@clavia-auth/core` 0.9 is required**: the peer range is `^0.9.0`. Install `@clavia-auth/core@^0.9.0` beside
+  this release.
 
 ## [0.6.1] - 2026-12-06
 
