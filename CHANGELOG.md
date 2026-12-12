@@ -7,6 +7,12 @@ All notable changes to `@clavia-auth/next` are written here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **`@clavia-auth/core` 0.11 is accepted** (#41): the peer range is `^0.9.0 || ^0.10.0 || ^0.11.0`. Core 0.11's
+  Management client is generated from Clavia 0.9.0 and adds user grants; it removes and renames nothing. Tested
+  against Clavia 0.9.0 and `edge`, on core 0.11.
+
 ## [0.8.0] - 2026-12-12
 
 Accepts `@clavia-auth/core` 0.10 (`^0.9.0 || ^0.10.0`), whose Management client is generated from Clavia 0.8.0 and
