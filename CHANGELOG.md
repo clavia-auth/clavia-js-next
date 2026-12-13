@@ -7,6 +7,12 @@ All notable changes to `@clavia-auth/next` are written here. The format follows
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-13
+
+Accepts `@clavia-auth/core` 0.15, whose Management client is generated from Clavia 0.13.0 and adds the encryption keys
+and what an application encrypts its requests with. Nothing to change in an application. Tested against Clavia 0.13.0
+and `edge`, on core 0.15.
+
 ### Changed
 
 - **`@clavia-auth/core` 0.15 is accepted**, beside 0.9 to 0.14: the peer range now ends in `|| ^0.15.0`. Core 0.15's
@@ -204,7 +210,8 @@ processes on one Redis.
 - `proxy()`, for `proxy.ts`: a browser without a session cookie is sent to sign in, and back to the page it asked
   for.
 
-[Unreleased]: https://github.com/clavia-auth/clavia-js-next/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/clavia-auth/clavia-js-next/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/clavia-auth/clavia-js-next/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/clavia-auth/clavia-js-next/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/clavia-auth/clavia-js-next/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/clavia-auth/clavia-js-next/compare/v0.9.0...v0.10.0
