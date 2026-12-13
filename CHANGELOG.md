@@ -7,6 +7,12 @@ All notable changes to `@clavia-auth/next` are written here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **`@clavia-auth/core` 0.14 is accepted**, beside 0.9 to 0.13: the peer range now ends in `|| ^0.14.0`. Core 0.14's
+  Management client is generated from Clavia 0.12.0 and adds an application's keys for signed authorization requests;
+  it removes, renames and re-signs nothing. Tested against Clavia 0.12.0 and `edge`, on core 0.14.
+
 ## [0.11.0] - 2026-12-13
 
 Accepts `@clavia-auth/core` 0.13, whose Management client is generated from Clavia 0.11.0 and adds signing key rotation.
