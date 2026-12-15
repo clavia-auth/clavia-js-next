@@ -7,6 +7,18 @@ All notable changes to `@clavia-auth/next` are written here. The format follows
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-15
+
+Accepts `@clavia-auth/core` 0.18, whose Management client is generated from Clavia 0.16.0 and adds what the dashboard
+needs to know: the registration policy, a key revocation's preview, the password screening, lists by id, and the
+counts of sign-ins with a second factor and of new accounts. Nothing to change in an application. Tested against
+Clavia 0.16.0 and `edge`, on core 0.18.
+
+### Changed
+
+- **Accepts `@clavia-auth/core` 0.18**, whose Management client is generated from Clavia 0.16.0. Nothing to change in
+  an application. Tested against Clavia 0.16.0 and `edge`, on core 0.18.
+
 ## [0.15.0] - 2026-12-15
 
 Accepts `@clavia-auth/core` 0.17, whose Management client is generated from Clavia 0.15.0 and adds when a webhook was
@@ -238,7 +250,8 @@ processes on one Redis.
 - `proxy()`, for `proxy.ts`: a browser without a session cookie is sent to sign in, and back to the page it asked
   for.
 
-[Unreleased]: https://github.com/clavia-auth/clavia-js-next/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/clavia-auth/clavia-js-next/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/clavia-auth/clavia-js-next/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/clavia-auth/clavia-js-next/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/clavia-auth/clavia-js-next/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/clavia-auth/clavia-js-next/compare/v0.12.0...v0.13.0
