@@ -7,6 +7,17 @@ All notable changes to `@clavia-auth/next` are written here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Accepts `@clavia-auth/core` 0.17**, whose Management client is generated from Clavia 0.15.0 and adds when a
+  webhook was switched off and `webhook.enabled`. Nothing to change in an application. Tested against Clavia 0.15.0
+  and `edge`, on core 0.17.
+
+### Fixed
+
+- **The step-up end-to-end test runs against Clavia 0.15.0** (#58): it finds Clavia's sign-in pages by their forms
+  rather than their words, which 0.15.0 changed, and works against 0.14.0 still.
+
 ## [0.14.0] - 2026-12-14
 
 Accepts `@clavia-auth/core` 0.16, whose Management client is generated from Clavia 0.14.0 and adds when an account's
