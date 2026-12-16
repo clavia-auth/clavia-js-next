@@ -7,6 +7,11 @@ All notable changes to `@clavia-auth/next` are written here. The format follows
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-16
+
+A fix to `issuerFor` behind a proxy, which Clavia's dashboard needs to serve every tenant. Needs `@clavia-auth/core`
+0.20; tested against Clavia 0.17.1 and `edge`, on core 0.20.
+
 ### Fixed
 
 - **`issuerFor` saw the server's port** (`http://…:3000`) beside the host the browser asked for, behind a proxy: the
