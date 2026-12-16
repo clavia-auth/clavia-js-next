@@ -7,6 +7,12 @@ All notable changes to `@clavia-auth/next` are written here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **`issuerFor` saw the server's port** (`http://…:3000`) beside the host the browser asked for, behind a proxy: the
+  request's host was set without moving its port (the URL Standard keeps it), so `management.acme.example.com:3000`
+  stood for no tenant and the routes answered `404`. The host and the port are now both the browser's.
+
 ## [0.18.0] - 2026-12-16
 
 Sign-in by key, and the issuer of the request's host, for an application serving several tenants on their own hosts:
