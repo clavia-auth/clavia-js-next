@@ -394,7 +394,10 @@ function atHost(url: URL, host: string | null): void {
     return;
   }
   url.protocol = ["localhost", "127.0.0.1", "[::1]"].includes(at.hostname) ? "http:" : "https:";
-  url.host = at.host;
+  // The host and its port, apart: setting `host` without a port keeps the URL's own (the URL Standard), so a route
+  // handler's `http://…:3000` would keep `:3000` behind a proxy that sends `Host: management.example.com`.
+  url.hostname = at.hostname;
+  url.port = at.port;
 }
 
 function isPublic(path: string, patterns: readonly (RegExp | string)[]): boolean {

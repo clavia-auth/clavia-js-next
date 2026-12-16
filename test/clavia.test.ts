@@ -831,6 +831,7 @@ describe("a key, and the issuer of the request's host", () => {
 
   /** Two issuers, `auth.example.test` and `auth.acme.example.test`, that know the application by one key. */
   async function setUpTenants() {
+    // By `host`, port included, as an application compares the host it serves on: a port left over is no host it serves.
     const time = clock();
     const { privateJwk, publicJwk } = await keyPair();
     const providers = new Map<string, FakeProvider>();
@@ -850,8 +851,8 @@ describe("a key, and the issuer of the request's host", () => {
       clientId: "dashboard",
       clientKey: privateJwk,
       issuerFor: (request) => {
-        const hostname = new URL(request.url).hostname;
-        const tenant = ["", "acme"].find((slug) => hostname === host("management", slug));
+        const asked = new URL(request.url).host;
+        const tenant = ["", "acme"].find((slug) => asked === host("management", slug));
 
         return tenant === undefined
           ? null
@@ -910,6 +911,19 @@ describe("a key, and the issuer of the request's host", () => {
     browser.headers = new Headers({ Host: host("management", "") });
     expect(await clavia.session()).toBeNull();
     expect(await clavia.accessToken()).toBeNull();
+  });
+
+  it("takes the browser's host without the port the server listens on, behind a proxy", async () => {
+    const { clavia } = await setUpTenants();
+
+    // Next.js hands a route handler its own address (`http://localhost:3000`); the proxy in front sends the host the
+    // browser asked for, on its default port.
+    const started = await clavia
+      .routes()
+      .GET(new Request("http://127.0.0.1:3000/auth/sign-in", { headers: { Host: host("management", "acme") } }));
+
+    expect(started.status).toBe(303);
+    expect(new URL(started.headers.get("Location") ?? "").host).toBe(host("auth", "acme"));
   });
 
   it("answers 404 on a host it serves no issuer on", async () => {
