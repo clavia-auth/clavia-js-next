@@ -7,6 +7,13 @@ All notable changes to `@clavia-auth/next` are written here. The format follows
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-16
+
+Sign-in by key, and the issuer of the request's host, for an application serving several tenants on their own hosts:
+what Clavia's dashboard needs. Needs `@clavia-auth/core` 0.20. Unit-tested on core 0.20; the end-to-end suite did
+not run on this change (Docker Hub refused the CI runners' image pulls), and core 0.20 signs in to two tenants of
+Clavia's stack by key in its own.
+
 ### Added
 
 - **A key instead of a secret** (`private_key_jwt`, `@clavia-auth/core` 0.20): `clientKey`, or `CLAVIA_CLIENT_KEY` (a
