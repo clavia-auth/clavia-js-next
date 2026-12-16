@@ -3,6 +3,7 @@ import "server-only";
 import {
   type Clavia as CoreClavia,
   createClavia as createCoreClavia,
+  createClaviaPerIssuer,
   type CurrentSession,
   isStepUpRequired,
 } from "@clavia-auth/core";
@@ -10,7 +11,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { type NextRequest, NextResponse } from "next/server";
 
-import { basePathOf, type ClaviaNextOptions, coreOptions, underBasePath } from "./options.js";
+import { basePathOf, type ClaviaNextOptions, coreOptions, perIssuerOptions, underBasePath } from "./options.js";
 
 /** The request header `proxy()` passes the requested path in, for `requireSession()` to return to. */
 export const RETURN_TO_HEADER = "x-clavia-return-to";
@@ -232,10 +233,14 @@ export function createClavia(options: ClaviaNextOptions = {}): NextClavia {
   // The routes' base and the basePath, as the application's pages write paths (without the basePath).
   let base = "/auth";
   let basePath = "";
+  const { issuerFor } = options;
   const core = (): CoreClavia => {
     if (made === null) {
       basePath = basePathOf(options);
-      made = createCoreClavia(coreOptions(options));
+      made =
+        issuerFor === undefined
+          ? createCoreClavia(coreOptions(options))
+          : createClaviaPerIssuer(perIssuerOptions({ ...options, issuerFor }));
       base = (options.routes?.base ?? "/auth").replace(/\/+$/, "");
     }
 
@@ -248,14 +253,17 @@ export function createClavia(options: ClaviaNextOptions = {}): NextClavia {
    * with no `return_to` comes back to the application's first page, not to the root of the host.
    */
   const routed = async (request: Request): Promise<Request> => {
-    if (basePath === "") {
+    if (basePath === "" && issuerFor === undefined) {
       return request;
     }
     const url = new URL(request.url);
-    if (url.pathname !== basePath && !url.pathname.startsWith(`${basePath}/`)) {
+    if (issuerFor !== undefined) {
+      atHost(url, request.headers.get("host"));
+    }
+    if (basePath !== "" && url.pathname !== basePath && !url.pathname.startsWith(`${basePath}/`)) {
       url.pathname = `${basePath}${url.pathname}`;
     }
-    if (url.pathname === `${basePath}${base}/sign-in` && !url.searchParams.has("return_to")) {
+    if (basePath !== "" && url.pathname === `${basePath}${base}/sign-in` && !url.searchParams.has("return_to")) {
       url.searchParams.set("return_to", basePath);
     }
     if (url.href === request.url) {
@@ -266,16 +274,23 @@ export function createClavia(options: ClaviaNextOptions = {}): NextClavia {
     return new Request(url, { method: request.method, headers: request.headers, body, signal: request.signal });
   };
 
-  /** The request a server component stands for, as the core reads it: its cookies alone. */
+  /**
+   * The request a server component stands for, as the core reads it: its cookies, and, with several issuers, the
+   * host it came on, which chooses the issuer.
+   */
   const current = async (): Promise<Request> => {
     const jar = await cookies();
     const cookie = jar
       .getAll()
       .map(({ name, value }) => `${name}=${value}`)
       .join("; ");
+    // With one issuer, the core reads the session cookie and nothing else; the URL is never looked at.
+    const url = new URL("http://localhost/");
+    if (issuerFor !== undefined) {
+      atHost(url, (await headers()).get("host"));
+    }
 
-    // The core reads the session cookie and nothing else; the URL is never looked at.
-    return new Request("http://localhost/", cookie === "" ? {} : { headers: { Cookie: cookie } });
+    return new Request(url, cookie === "" ? {} : { headers: { Cookie: cookie } });
   };
 
   const session = async (): Promise<CurrentSession | null> => core().session(await current());
@@ -364,6 +379,22 @@ export function createClavia(options: ClaviaNextOptions = {}): NextClavia {
       return core();
     },
   };
+}
+
+/**
+ * `url` moved to the host the browser asked for (the request's `Host`), so `issuerFor` chooses by it: `https`, but
+ * `http` for a loopback name in development. A `Host` that is no host leaves `url` as it is, and `issuerFor` decides.
+ */
+function atHost(url: URL, host: string | null): void {
+  if (host === null || host === "" || !URL.canParse(`http://${host}/`)) {
+    return;
+  }
+  const at = new URL(`http://${host}/`);
+  if (at.pathname !== "/" || at.username !== "" || at.password !== "" || at.search !== "" || at.hash !== "") {
+    return;
+  }
+  url.protocol = ["localhost", "127.0.0.1", "[::1]"].includes(at.hostname) ? "http:" : "https:";
+  url.host = at.host;
 }
 
 function isPublic(path: string, patterns: readonly (RegExp | string)[]): boolean {

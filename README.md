@@ -49,7 +49,23 @@ const idToken = await clavia.idToken(); // string | null: the sign-in's record, 
 const answer = await clavia.fetch("https://reports.example.com/api/reports"); // the token attached, step-up handled
 ```
 
-- **Configuration** comes from the environment unless given: `CLAVIA_ISSUER`, `CLAVIA_CLIENT_ID`, `CLAVIA_CLIENT_SECRET`, `CLAVIA_APP_URL` (the application's origin) and `CLAVIA_SESSION_KEY` (32 random bytes, base64url; several, comma-separated, to rotate). Everything is read and checked at the first use, so `next build` needs none of it.
+- **Configuration** comes from the environment unless given: `CLAVIA_ISSUER`, `CLAVIA_CLIENT_ID`, `CLAVIA_CLIENT_SECRET` or `CLAVIA_CLIENT_KEY`, `CLAVIA_APP_URL` (the application's origin) and `CLAVIA_SESSION_KEY` (32 random bytes, base64url; several, comma-separated, to rotate). Everything is read and checked at the first use, so `next build` needs none of it.
+- **A key instead of a secret** (`private_key_jwt`): `clientKey`, or `CLAVIA_CLIENT_KEY` (a private JWK, as JSON), for a client registered with `private_key_jwt`; every call to Clavia is then authenticated by a short assertion signed with it. `@clavia-auth/core`'s `clientPublicKeys(key)` gives the set to publish at the client's `jwks_uri`.
+- **Several issuers** (a multi-tenant application, each tenant on its own host): `issuerFor(request)` names the issuer, the application's origin and, if it differs, the client for the host of each request, or `null` (`404`, no session). `issuer` and `appUrl` are then each request's; routes, server components and `fetch()` follow the request's `Host`, and a session is served on the host it was made on alone.
+
+  ```ts
+  export const clavia = createClavia({
+    clientId: "clavia-dashboard", // and CLAVIA_CLIENT_KEY
+    basePath: "/dashboard",
+    issuerFor: (request) => {
+      const host = new URL(request.url).hostname; // management.{tenant}.example.com
+      return /^management\.([a-z0-9-]+\.)?example\.com$/.test(host)
+        ? { issuer: `https://${host.replace(/^management\./, "auth.")}`, appUrl: `https://${host}` }
+        : null;
+    },
+  });
+  ```
+
 - **Register the client at Clavia** with `{CLAVIA_APP_URL}/auth/callback` as its redirect URI, `{CLAVIA_APP_URL}/` as a post-logout redirect URI (`signedOutPath`), and `{CLAVIA_APP_URL}/auth/backchannel-logout` as its back-channel logout URI.
 - **Sessions** are kept in Redis in production (`@clavia-auth/core/redis`, shared by every process), with the sign-in attempts and the replay cache. Without them, `createClavia` keeps them in memory, for development only: that is refused when `NODE_ENV` is `production`.
 - **Sessions ended at Clavia end here too**: when an operator, a deactivation or a directory ends a person's session at Clavia, it posts a logout token to the back-channel logout URI, server to server, and their sessions end in the application (Back-Channel Logout 1.0). The proxy never redirects that route.

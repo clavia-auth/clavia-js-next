@@ -4,7 +4,7 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createClavia, type NextClavia, RETURN_TO_HEADER } from "../src/index.js";
-import { coreOptions } from "../src/options.js";
+import { coreOptions, perIssuerOptions } from "../src/options.js";
 
 // What a server component sees: the browser's cookies, read only, and the request headers.
 const browser = { cookies: new Map<string, string>(), headers: new Headers() };
@@ -813,5 +813,138 @@ describe("under a basePath", () => {
 
       expect(response.headers.get("Location")).toBeNull();
     });
+  });
+});
+
+describe("a key, and the issuer of the request's host", () => {
+  const ROOT = "example.test";
+  const host = (kind: "auth" | "management", tenant: string) => `${kind}.${tenant === "" ? "" : `${tenant}.`}${ROOT}`;
+
+  async function keyPair() {
+    const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+
+    return {
+      privateJwk: { ...(await crypto.subtle.exportKey("jwk", pair.privateKey)), kid: "app-1" },
+      publicJwk: { ...(await crypto.subtle.exportKey("jwk", pair.publicKey)), kid: "app-1" },
+    };
+  }
+
+  /** Two issuers, `auth.example.test` and `auth.acme.example.test`, that know the application by one key. */
+  async function setUpTenants() {
+    const time = clock();
+    const { privateJwk, publicJwk } = await keyPair();
+    const providers = new Map<string, FakeProvider>();
+    for (const tenant of ["", "acme"]) {
+      providers.set(
+        host("auth", tenant),
+        await fakeProvider({
+          issuer: `https://${host("auth", tenant)}`,
+          clientId: "dashboard",
+          clientKey: publicJwk,
+          person: { sub: `usr_${tenant || "root"}`, name: `Ada of ${tenant || "the root"}` },
+          clock: time,
+        }),
+      );
+    }
+    const clavia = createClavia({
+      clientId: "dashboard",
+      clientKey: privateJwk,
+      issuerFor: (request) => {
+        const hostname = new URL(request.url).hostname;
+        const tenant = ["", "acme"].find((slug) => hostname === host("management", slug));
+
+        return tenant === undefined
+          ? null
+          : { issuer: `https://${host("auth", tenant)}`, appUrl: `https://${host("management", tenant)}` };
+      },
+      sessionKey: KEY,
+      sessions: memorySessionStore({ production: false, clock: time }),
+      attempts: memoryAttemptStore({ production: false, clock: time }),
+      replayCache: memoryReplayCache({ production: false, clock: time }),
+      fetch: (input, init) => {
+        const request = new Request(input, init);
+        const provider = providers.get(new URL(request.url).hostname);
+
+        return provider === undefined ? Promise.reject(new TypeError("fetch failed")) : provider.fetch(request);
+      },
+      clock: time,
+    });
+
+    return { clavia, provider: (tenant: string) => providers.get(host("auth", tenant)) as FakeProvider };
+  }
+
+  /**
+   * Signs in on `tenant`'s host through the routes; Next hands a route handler a URL whose host may not be the one
+   * the browser asked for, so the `Host` header says it.
+   */
+  async function signInAt(clavia: NextClavia, provider: FakeProvider, tenant: string) {
+    const { GET } = clavia.routes();
+    const at = (url: string, cookie?: string) =>
+      new Request(url.replace(/^https:\/\/[^/]+/, "http://localhost:3000"), {
+        headers: { Host: host("management", tenant), ...(cookie === undefined ? {} : { Cookie: cookie }) },
+      });
+    const started = await GET(at(`https://${host("management", tenant)}/auth/sign-in`));
+    expect(started.status).toBe(303);
+    keep(started);
+    const callback = await provider.authorize(started.headers.get("Location") ?? "");
+    const done = await GET(at(callback.href, cookieHeader()));
+    keep(done);
+
+    return done;
+  }
+
+  it("signs in to the issuer of the request's host, by key, and the session is that host's alone", async () => {
+    const { clavia, provider } = await setUpTenants();
+
+    const done = await signInAt(clavia, provider("acme"), "acme");
+
+    expect(done.status).toBe(303);
+    expect(done.headers.get("Location")).toBe(`https://${host("management", "acme")}/`);
+    const assertions = provider("acme").requests.map((request) => request.form.get("client_assertion"));
+    expect(assertions.filter((assertion) => assertion !== null)).toHaveLength(2);
+    expect(provider("acme").requests.every((request) => !request.form.has("client_secret"))).toBe(true);
+
+    browser.headers = new Headers({ Host: host("management", "acme") });
+    expect((await clavia.session())?.person.name).toBe("Ada of acme");
+    // The same cookie on another tenant's host is no session there.
+    browser.headers = new Headers({ Host: host("management", "") });
+    expect(await clavia.session()).toBeNull();
+    expect(await clavia.accessToken()).toBeNull();
+  });
+
+  it("answers 404 on a host it serves no issuer on", async () => {
+    const { clavia } = await setUpTenants();
+
+    const answer = await clavia
+      .routes()
+      .GET(new Request("http://localhost:3000/auth/sign-in", { headers: { Host: `management.other.${ROOT}` } }));
+
+    expect(answer.status).toBe(404);
+    browser.headers = new Headers({ Host: `management.other.${ROOT}` });
+    expect(await clavia.session()).toBeNull();
+  });
+
+  it("reads the client's key from CLAVIA_CLIENT_KEY, and never repeats one that is not JSON", () => {
+    const env = { CLAVIA_ISSUER: "https://auth.example.test", CLAVIA_CLIENT_ID: "app", CLAVIA_APP_URL: APP };
+    const jwk = { kty: "EC", crv: "P-256", x: "x", y: "y", d: "d" };
+
+    expect(
+      coreOptions({}, { ...env, CLAVIA_SESSION_KEY: KEY, CLAVIA_CLIENT_KEY: JSON.stringify(jwk) }).clientKey,
+    ).toEqual(jwk);
+    expect(() => coreOptions({}, { ...env, CLAVIA_SESSION_KEY: KEY, CLAVIA_CLIENT_KEY: "not json, d=secret" })).toThrow(
+      /CLAVIA_CLIENT_KEY is a private JWK, as JSON: it does not read as JSON\.$/,
+    );
+    expect(() => coreOptions({}, { ...env, CLAVIA_SESSION_KEY: KEY })).toThrow(
+      /CLAVIA_CLIENT_SECRET or CLAVIA_CLIENT_KEY/,
+    );
+  });
+
+  it("takes neither an issuer nor an application's origin beside issuerFor", () => {
+    expect(() =>
+      perIssuerOptions(
+        { issuer: "https://auth.example.test", issuerFor: () => null, clientSecret: "s", sessionKey: KEY },
+        {},
+      ),
+    ).toThrow(/each request's with issuerFor/);
   });
 });
