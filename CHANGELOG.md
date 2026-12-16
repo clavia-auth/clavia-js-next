@@ -7,6 +7,16 @@ All notable changes to `@clavia-auth/next` are written here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Accepts `@clavia-auth/core` 0.19**, whose Management client is generated from Clavia 0.17.1 and adds tenants.
+  Nothing to change in an application. Tested against Clavia 0.17.1 and `edge`, on core 0.19.
+
+### Fixed
+
+- **The end-to-end jobs start Clavia 0.17's stack** (#63): they fetch its PostgreSQL script, which makes the role the
+  server connects as.
+
 ## [0.16.0] - 2026-12-15
 
 Accepts `@clavia-auth/core` 0.18, whose Management client is generated from Clavia 0.16.0 and adds what the dashboard
