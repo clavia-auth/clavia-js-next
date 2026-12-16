@@ -7,6 +7,19 @@ All notable changes to `@clavia-auth/next` are written here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **A key instead of a secret** (`private_key_jwt`, `@clavia-auth/core` 0.20): `clientKey`, or `CLAVIA_CLIENT_KEY` (a
+  private JWK, as JSON), for a client registered with `private_key_jwt`. `CLAVIA_CLIENT_SECRET` is then not needed.
+- **The issuer of the request's host** (clavia-auth/clavia#27, slice 12): `issuerFor(request)` chooses the issuer, the
+  application's origin and the client per request, from its `Host`, for an application serving several tenants on
+  their own hosts, Clavia's dashboard first. Routes, server components and `fetch()` follow it; a session is served
+  on the host it was made on alone.
+
+### Changed
+
+- **Needs `@clavia-auth/core` 0.20**, which brings both.
+
 ## [0.17.0] - 2026-12-16
 
 Accepts `@clavia-auth/core` 0.19, whose Management client is generated from Clavia 0.17.1 and adds tenants. Nothing to

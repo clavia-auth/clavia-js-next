@@ -37,6 +37,9 @@ own slice.
 
 - `src/index.ts` is `@clavia-auth/next`; `src/clavia.ts` holds `createClavia` and what it returns, `src/options.ts`
   the options and the `CLAVIA_*` environment defaults (the core reads no environment; this package does).
+- **Several issuers**: with `issuerFor`, `createClavia` stands on the core's `createClaviaPerIssuer`, and the request
+  the core reads carries the browser's `Host` (`atHost()` in `src/clavia.ts`), for routes and server components alike:
+  that host chooses the issuer. `perIssuerOptions` refuses `issuer` and `appUrl` beside it.
 - `examples/app/` is a Next.js 16 application on the package as built (`npm run build`, then
   `npx next build examples/app`); `test/e2e/` drives it with Chromium against Clavia's stack (`test/e2e/README.md`),
   run by `npm run e2e`, not by `npm run check`. `test/e2e/compose.override.yaml`, merged into the stack, lets Clavia
