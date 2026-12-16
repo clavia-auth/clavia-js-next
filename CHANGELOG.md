@@ -7,6 +7,11 @@ All notable changes to `@clavia-auth/next` are written here. The format follows
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-16
+
+Accepts `@clavia-auth/core` 0.19, whose Management client is generated from Clavia 0.17.1 and adds tenants. Nothing to
+change in an application. Tested against Clavia 0.17.1 and `edge`, on core 0.19.
+
 ### Changed
 
 - **Accepts `@clavia-auth/core` 0.19**, whose Management client is generated from Clavia 0.17.1 and adds tenants.
@@ -260,7 +265,8 @@ processes on one Redis.
 - `proxy()`, for `proxy.ts`: a browser without a session cookie is sent to sign in, and back to the page it asked
   for.
 
-[Unreleased]: https://github.com/clavia-auth/clavia-js-next/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/clavia-auth/clavia-js-next/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/clavia-auth/clavia-js-next/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/clavia-auth/clavia-js-next/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/clavia-auth/clavia-js-next/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/clavia-auth/clavia-js-next/compare/v0.13.0...v0.14.0
