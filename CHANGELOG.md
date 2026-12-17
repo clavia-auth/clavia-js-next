@@ -7,6 +7,11 @@ All notable changes to `@clavia-auth/next` are written here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Takes `@clavia-auth/core` 0.21 too** (`^0.20.0 || ^0.21.0`): core 0.21 changes only its Management client, which
+  this package does not use, so sign-in and sessions are the same on either.
+
 ## [0.18.1] - 2026-12-16
 
 A fix to `issuerFor` behind a proxy, which Clavia's dashboard needs to serve every tenant. Needs `@clavia-auth/core`
