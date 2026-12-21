@@ -62,7 +62,7 @@
     "next": ">=16.0.0"
   },
   "devDependencies": {
-    "@clavia-auth/core": "^0.20.0",
+    "@clavia-auth/core": "^0.21.1",
     "@eslint/js": "^10.0.1",
     "@types/node": "^22.20.7",
     "@types/react": "^19.3.3",
